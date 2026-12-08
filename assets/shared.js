@@ -1,7 +1,7 @@
 /* 공유 저장소 연결: 연구실 사람들이 같은 기록과 사진을 함께 보고 고친다.
    SHARED_API_URL 이 비어 있으면 예전처럼 이 브라우저에만 저장한다.
    기록은 Google 스프레드시트, 사진은 Google 드라이브에 저장된다 (server/apps-script.gs). */
-const SHARED_API_URL = "";
+const SHARED_API_URL = "https://script.google.com/macros/s/AKfycbz6yXbzI6nrkS62pKDpILiw3Rgl3nEp6t_JWGjPIEnBuw2sNy4a-UwQIRC73cqQR0k_7A/exec";
 
 /* 페이지마다 함께 쓰는 부분. lists 는 항목(id)마다, docs 는 통째로 주고받는다.
    여기 없는 값(고른 항목, 걸러 보기, 작성 중인 반출 등록 칸)은 사람마다 따로 둔다. */
