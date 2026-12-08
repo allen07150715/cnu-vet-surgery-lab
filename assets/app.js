@@ -5,14 +5,13 @@ const LAB = {
 };
 
 /* 구성원 명단: 사람이 바뀌면 여기만 고치면 홈·졸업요건·체크리스트·보고서에 함께 반영됩니다 */
-const GROUPS = [
-  { id: "OSNS", label: "OS · NS", professors: ["이해범", "정재민"],
-    students: { 3: ["성정현", "김영진"], 2: ["백현이", "문승연", "박정훈", "최예은"], 1: ["조명준", "김예호", "반지훈", "김재훈"] } },
-  { id: "CS", label: "GS · CS", professors: ["김대현"],
-    students: { 3: ["남중현"], 2: ["홍진서", "이다희"], 1: ["김민종", "이수아", "백종엽", "황나경"] } },
-  { id: "GS", label: "GS", professors: ["정성목"],
-    students: { 2: ["주민성"] } },
-];
+const PROFESSORS = ["이해범", "정재민", "김대현", "정성목"];
+/* 대학원생: 연차별 */
+const STUDENTS = {
+  3: ["성정현", "김영진", "남중현"],
+  2: ["백현이", "문승연", "박정훈", "최예은", "홍진서", "이다희", "주민성"],
+  1: ["조명준", "김예호", "반지훈", "김재훈", "김민종", "이수아", "백종엽", "황나경"],
+};
 
 /* 학위 과정: 여기에 없는 학생은 DEFAULT_DEGREE 로 봅니다 */
 const DEFAULT_DEGREE = "석사";
@@ -22,16 +21,13 @@ const DEGREE_OF = {
   "남중현": "박사",
 };
 
-/* 학생 명단을 [{name, group, year, advisor, degree}] 형태로 펼친다 (연차 높은 순) */
+/* 학생 명단을 [{name, year, degree}] 형태로 펼친다 (연차 높은 순) */
 function rosterStudents() {
-  const out = [];
-  GROUPS.forEach((g) => Object.keys(g.students).sort((a, b) => b - a).forEach((y) =>
-    g.students[y].forEach((name) => out.push({ name, group: g.label, year: Number(y),
-      advisor: g.professors.join(", "), degree: DEGREE_OF[name] || DEFAULT_DEGREE }))));
-  return out;
+  return Object.keys(STUDENTS).sort((a, b) => b - a).flatMap((y) =>
+    STUDENTS[y].map((name) => ({ name, year: Number(y), degree: DEGREE_OF[name] || DEFAULT_DEGREE })));
 }
 function allMemberNames() {
-  return [...GROUPS.flatMap((g) => g.professors), ...rosterStudents().map((s) => s.name)];
+  return [...PROFESSORS, ...rosterStudents().map((s) => s.name)];
 }
 /* 구성원 선택 상자 (명단에 없는 이름도 직접 입력 가능) */
 function memberInput(bind, value, placeholder) {

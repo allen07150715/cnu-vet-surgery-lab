@@ -113,7 +113,7 @@ function renderByPerson() {
   const rs = inPeriod();
   const roster = rosterStudents();
   const extra = [...new Set(rs.map(nameOf).filter((n) => n && !roster.some((s) => s.name === n)))]
-    .map((name) => ({ name, group: "", year: "" }));
+    .map((name) => ({ name, year: "" }));
   const people = [...roster, ...extra].map((s) => {
     const mine = rs.filter((r) => nameOf(r) === s.name);
     const procs = new Map();
@@ -123,9 +123,9 @@ function renderByPerson() {
   document.getElementById("byPerson").innerHTML = `
     <h2>사람별 횟수${F.proc ? ` <span class="muted">(${esc(F.proc)})</span>` : ""}</h2>
     ${people.length ? `<div style="overflow-x:auto"><table>
-      <tr><th>이름</th><th>소속</th><th>연차</th><th style="width:60px">보고서</th><th>술기</th></tr>
+      <tr><th>이름</th><th>연차</th><th style="width:60px">보고서</th><th>술기</th></tr>
       ${people.map((s) => `<tr class="clickable ${s.n ? "" : "zero"} ${F.who === s.name ? "selected" : ""}" data-act="who" data-v="${esc(s.name)}">
-        <td class="nowrap"><b>${esc(s.name)}</b></td><td class="nowrap">${esc(s.group) || "-"}</td><td class="nowrap">${s.year ? `${s.year}년차` : "-"}</td>
+        <td class="nowrap"><b>${esc(s.name)}</b></td><td class="nowrap">${s.year ? `${s.year}년차` : "-"}</td>
         <td class="count">${s.n}</td>
         <td class="proc-badges">${[...s.procs.entries()].sort((a, b) => b[1] - a[1]).map(([p, n]) => `<span class="badge ok">${esc(p)} ${n}</span>`).join("") || `<span class="muted">-</span>`}</td>
       </tr>`).join("")}

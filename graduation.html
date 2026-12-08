@@ -87,7 +87,7 @@ const DEFAULT = {
 /* 케이스 논문 한 편 (stage -1 = 시작 전) */
 const newPaper = () => ({ id: uid(), title: "", journal: "", role: "제1저자", stage: -1, sci: false });
 function newStudent(r = {}) {
-  return { id: uid(), name: r.name || "", group: r.group || "", year: r.year || 1, advisor: r.advisor || "",
+  return { id: uid(), name: r.name || "", year: r.year || 1, advisor: r.advisor || "",
     degree: r.degree || "미정", entry: "", presentations: [], papers: [],
     thesis: { title: "", stage: -1, journal: "", sci: false }, checks: {}, memo: "" };
 }
@@ -214,20 +214,22 @@ function renderOverview() {
     box.innerHTML = `<div class="empty">아직 등록된 학생이 없습니다. 오른쪽 위 <b>+ 학생 추가</b>를 눌러 시작하세요.</div>`;
     return;
   }
-  const groups = [...new Set(S.students.map((s) => s.group).filter(Boolean))];
-  const shown = S.students.filter((s) => !S.filter || s.group === S.filter)
-    .sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || b.year - a.year);
+  /* 연차로만 나눠 본다 (예전에 소속으로 골라 둔 필터는 '전체'로 본다) */
+  const years = [...new Set(S.students.map((s) => String(s.year)))].sort((a, b) => b - a);
+  const filter = years.includes(String(S.filter)) ? String(S.filter) : "";
+  const shown = S.students.filter((s) => !filter || String(s.year) === filter)
+    .sort((a, b) => b.year - a.year);
   box.innerHTML = `<div class="chips no-print" style="margin-bottom:12px">
-      ${["", ...groups].map((g) => `<span class="chip ${S.filter === g ? "on" : ""}" data-act="filter" data-g="${esc(g)}">${g ? esc(g) : "전체"}</span>`).join("")}
+      ${["", ...years].map((y) => `<span class="chip ${filter === y ? "on" : ""}" data-act="filter" data-g="${y}">${y ? `${y}년차` : "전체"}</span>`).join("")}
     </div>
     <div style="overflow-x:auto"><table>
-    <tr><th>이름</th><th>소속</th><th>연차</th><th>과정</th>
+    <tr><th>이름</th><th>연차</th><th>과정</th>
       ${S.settings.presTypes.map((p) => `<th>${esc(p.label)}</th>`).join("")}
       <th>SCI급 논문</th><th>학위논문 연구</th><th>케이스 논문</th><th>기타 요건</th><th style="width:130px">전체 진행</th></tr>
     ${shown.map((st) => {
       const x = stats(st);
       return `<tr class="clickable ${S.selected === st.id ? "selected" : ""}" data-act="select" data-id="${st.id}">
-        <td><b>${esc(st.name) || "(이름 없음)"}</b></td><td>${esc(st.group)}</td><td>${st.year}년차</td><td>${esc(st.degree)}${S.settings.needs[st.degree]?.confirmed ? "" : ` <span class="badge warn" title="이 과정의 졸업 기준이 아직 정해지지 않았습니다">기준 미정</span>`}</td>
+        <td><b>${esc(st.name) || "(이름 없음)"}</b></td><td>${st.year}년차</td><td>${esc(st.degree)}${S.settings.needs[st.degree]?.confirmed ? "" : ` <span class="badge warn" title="이 과정의 졸업 기준이 아직 정해지지 않았습니다">기준 미정</span>`}</td>
         ${x.pres.map((p) => `<td>${frac(p.have, p.need)}</td>`).join("")}
         <td>${frac(x.papersDone, x.need.papers)}</td>
         <td data-act="jump" data-id="${st.id}" data-to="thesisCard" title="눌러서 학위논문 연구 단계 보기">${st.thesis.stage >= 0 ? `<span class="badge ${st.thesis.stage === THESIS_STAGES.length - 1 ? "ok" : ""}">${thesisGroupOf(st.thesis.stage)} · ${THESIS_STAGES[st.thesis.stage]}</span>` : `<span class="muted">시작 전</span>`}</td>
@@ -274,7 +276,7 @@ function renderDetail() {
   box.innerHTML = `
   <div class="card">
     <div class="row-between">
-      <h2>${esc(st.name) || "(이름 없음)"} <span class="muted">· ${esc(st.group)} ${st.year}년차 · ${esc(st.degree)}</span></h2>
+      <h2>${esc(st.name) || "(이름 없음)"} <span class="muted">· ${st.year}년차 · ${esc(st.degree)}</span></h2>
       <div class="toolbar no-print"><span class="score">${Math.round(x.overall * 100)}%</span>
         <button class="danger small" data-act="delStudent" data-id="${st.id}">학생 삭제</button></div>
     </div>
@@ -282,7 +284,6 @@ function renderDetail() {
       <label class="field">이름<input type="text" value="${esc(st.name)}" data-bind="${base}.name"></label>
       <label class="field">과정<select data-bind="${base}.degree">${DEGREES.map((d) => `<option ${d === st.degree ? "selected" : ""}>${d}</option>`).join("")}</select></label>
       <label class="field">입학 학기<input type="text" value="${esc(st.entry)}" placeholder="예: 2025-1" data-bind="${base}.entry"></label>
-      <label class="field">소속<input type="text" value="${esc(st.group)}" data-bind="${base}.group"></label>
       <label class="field">연차<select data-bind="${base}.year">${[1, 2, 3, 4, 5].map((y) => `<option value="${y}" ${y == st.year ? "selected" : ""}>${y}년차</option>`).join("")}</select></label>
       <label class="field">지도교수<input type="text" value="${esc(st.advisor)}" data-bind="${base}.advisor"></label>
     </div>
@@ -353,7 +354,7 @@ function render() { renderSettings(); renderOverview(); renderDetail(); }
 bindInputs(() => S, save);
 bindActions({
   addStudent() {
-    const st = newStudent({ group: S.filter });
+    const st = newStudent({ year: Number(S.filter) || 1 });
     S.students.push(st); S.filter = ""; S.selected = st.id; save();
     setTimeout(() => document.querySelector(`[data-bind="students.${st.id}.name"]`)?.focus(), 0);
   },

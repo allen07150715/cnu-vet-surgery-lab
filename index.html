@@ -16,7 +16,7 @@
 
   <div class="card">
     <h2>구성원</h2>
-    <div id="people" class="grid-3"></div>
+    <div id="people" class="grid-2"></div>
   </div>
 
   <h2 style="margin-top:28px">연구실 내부 도구</h2>
@@ -44,16 +44,17 @@
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("labName").textContent = LAB.name;
   const students = rosterStudents();
-  document.getElementById("people").innerHTML = GROUPS.map((g) => {
-    const mine = students.filter((s) => s.group === g.label);
-    const years = [...new Set(mine.map((s) => s.year))];
-    return `<div>
-      <h3>${esc(g.label)}</h3>
-      <p><span class="badge ok">교수</span> ${g.professors.map(esc).join(", ")}</p>
+  const years = [...new Set(students.map((s) => s.year))];
+  document.getElementById("people").innerHTML = `
+    <div>
+      <h3>교수님</h3>
+      <p>${PROFESSORS.map(esc).join(", ")}</p>
+    </div>
+    <div>
+      <h3>대학원생</h3>
       ${years.map((y) => `<p style="margin:4px 0"><span class="badge">${y}년차</span>
-        ${mine.filter((s) => s.year === y).map((s) => esc(s.name)).join(", ")}</p>`).join("")}
+        ${students.filter((s) => s.year === y).map((s) => esc(s.name)).join(", ")}</p>`).join("")}
     </div>`;
-  }).join("");
 });
 </script>
 </body>
