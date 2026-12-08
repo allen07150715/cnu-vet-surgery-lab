@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/app.js"></script>
 <script src="assets/preop-defaults.js"></script>
-<script src="assets/shared.js"></script>
+<script src="assets/shared.js?v=261209"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -62,11 +62,42 @@
   tr.mx-cat td { background: var(--navy) !important; color: #fff; font-weight: 600; }
   details > summary { cursor: pointer; }
 
+  /* 수술방 세팅 배치도 */
+  .room-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; margin-top: 10px; }
+  @media (max-width: 880px) { .room-layout { grid-template-columns: 1fr; } }
+  .room-palette { margin-bottom: 8px; }
+  .room { position: relative; aspect-ratio: 4 / 3; container-type: inline-size; overflow: hidden; user-select: none;
+    border: 2px solid #9aa5b1; border-radius: 6px; background-color: #fbfcfd;
+    background-image: linear-gradient(#eef1f4 1px, transparent 1px), linear-gradient(90deg, #eef1f4 1px, transparent 1px);
+    background-size: 5% 6.667%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @media (max-width: 600px) { .room { --k: 1.3; } .piece { font-size: max(9px, 2cqw); } }
+  .room-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; color: var(--muted); font-size: .9rem; pointer-events: none; }
+  .piece { position: absolute; z-index: 1; width: calc(var(--w) * var(--k, 1) * 1cqw); height: calc(var(--h) * var(--k, 1) * 1cqw);
+    transform: translate(-50%, -50%) rotate(var(--r)); display: flex; align-items: center; justify-content: center;
+    border: 1.5px solid #6b7c8f; border-radius: 4px; background: #e4e9ef; color: #23364a; cursor: grab; touch-action: none;
+    font-size: max(9px, 1.55cqw); line-height: 1.1; text-align: center; word-break: keep-all; box-sizing: border-box; }
+  .piece span { transform: rotate(var(--lr)); padding: 0 2px; pointer-events: none; }
+  .piece.dev { background: #d9f0ec; border-color: #2a8a7d; }
+  .piece.round { border-radius: 50%; }
+  .piece.optable { align-items: flex-start; padding-top: .3cqw; }
+  .piece.person { z-index: 4; border-radius: 50%; background: #fde7cf; border-color: #c27a2c; font-weight: 600; }
+  .piece.door { background: #fff; border-style: dashed; color: var(--muted); }
+  .piece.patient { z-index: 3; border-radius: 45%; background: #f7e6d5; border-color: #a8774a; }
+  .piece.patient .head { position: absolute; left: 0; top: 50%; transform: translate(-35%, -50%); width: 34%; aspect-ratio: 1;
+    border-radius: 50%; background: #e8b98d; border: 1.5px solid #a8774a; font-style: normal; font-size: max(8px, 1.3cqw);
+    display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .piece.patient .head b { font-weight: 600; transform: rotate(var(--lr)); }
+  .piece.sel { z-index: 6; outline: 3px solid var(--teal); outline-offset: 2px; }
+  .piece.dragging { cursor: grabbing; opacity: .85; }
+  .room-tools { margin-top: 8px; min-height: 34px; }
+
   @media print {
     .inst-layout { display: block; }
     .inst-row.is-x, .inst-row.is-none { display: none; }
     .inst-row.is-o { background: none; }
     .inst-grid { grid-template-columns: 1fr 1fr; }
+    .room-layout { display: block; }
+    .piece.sel { outline: none; }
   }
 </style>
 </head>
@@ -106,9 +137,30 @@ const DEFAULT_CONFIRMS = ["보호자 동의서 확인", "금식 확인", "혈액
 const OLD_EXAMPLE_INSTRUMENTS = ["기본 수술 기구 세트", "파워 드릴·톱", "임플란트 세트 (플레이트·스크류 등)", "C-arm (투시 장비)",
   "전기소작기", "흡인기", "봉합사", "드레이프·거즈", "붕대·부목 재료"];
 
-const PREOP_DEFAULT = { lists: [], selected: null, confirmTemplate: DEFAULT_CONFIRMS };
+/* 수술방 배치도에 놓을 수 있는 장비. w·h 는 방 너비에 대한 %, x·y 는 처음 놓이는 자리(%) */
+const ROOM_KINDS = [
+  { k: "optable", label: "수술테이블", w: 32, h: 14, x: 50, y: 50, cls: "optable" },
+  { k: "patient", label: "환자 (머리 방향)", name: "환자", w: 24, h: 7, x: 50, y: 50, cls: "patient" },
+  { k: "anesth", label: "마취기", w: 10, h: 10, x: 18, y: 50, cls: "dev" },
+  { k: "table", label: "테이블", w: 16, h: 9, x: 78, y: 76 },
+  { k: "mayo", label: "마요 테이블", w: 11, h: 7, x: 64, y: 68 },
+  { k: "ctable", label: "C-Table", w: 14, h: 9, x: 78, y: 50 },
+  { k: "arthro", label: "관절경 타워", w: 9, h: 9, x: 80, y: 24, cls: "dev" },
+  { k: "micro", label: "현미경", w: 10, h: 10, x: 64, y: 30, cls: "dev round" },
+  { k: "navi", label: "브레인 네비게이터", w: 11, h: 9, x: 32, y: 22, cls: "dev" },
+  { k: "surgeon", label: "집도의", w: 7, h: 7, x: 50, y: 66, cls: "person" },
+  { k: "assist", label: "보조의", w: 7, h: 7, x: 50, y: 34, cls: "person" },
+  { k: "anesthetist", label: "마취자", w: 7, h: 7, x: 18, y: 34, cls: "person" },
+  { k: "door", label: "출입문", w: 14, h: 3, x: 50, y: 97, cls: "door" },
+];
+const CUSTOM_KIND = { k: "custom", w: 11, h: 8, x: 50, y: 20, cls: "dev" };
+const kindOf = (it) => ROOM_KINDS.find((k) => k.k === it.k) || CUSTOM_KIND;
+const pieceName = (it) => it.label || kindOf(it).name || kindOf(it).label;
+
+const PREOP_DEFAULT = { lists: [], selected: null, confirmTemplate: DEFAULT_CONFIRMS, roomPresets: [] };
 let S = Store.get("preop", PREOP_DEFAULT);
-const UI = { show: "all", edit: false, armed: null, undo: null, msg: "", msgWarn: false, presetDraft: "", matrixOpen: false };
+const UI = { show: "all", edit: false, armed: null, undo: null, msg: "", msgWarn: false, presetDraft: "", matrixOpen: false,
+  roomSel: null, drag: null, roomUndo: null, roomMsg: "", roomMsgWarn: false, roomPresetDraft: "" };
 
 const allItems = () => S.catalog.flatMap((c) => c.items.map((i) => ({ ...i, cat: c.id })));
 /* 이름 비교: 대소문자·띄어쓰기를 무시하고 '팩'은 pack, '리타'는 Rita로 본다 */
@@ -153,9 +205,11 @@ function migrate() {
 }
 if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
 migrate();
+S.roomPresets ||= [];
 /* 빠진 칸을 채운다. 예전 '보조·담당' 칸의 이름은 주치의로 옮긴다 */
 function fixList(l) {
   l.inst ||= {}; l.ready ||= {}; l.preset ||= "";
+  l.room ||= { items: [], done: false, preset: "" };
   ["surgeon", "attending", "subAttending", "anesthetist"].forEach((k) => (l[k] ??= ""));
   if (l.assistant) { if (!l.attending) l.attending = l.assistant; }
   delete l.assistant;
@@ -171,7 +225,7 @@ function newList() {
     procedure: "", surgeon: "", attending: "", subAttending: "", anesthetist: "", side: "", site: "", position: "",
     clip: { regions: [], done: false, note: "" },
     graft: { type: "없음", harvest: [], ready: false, harvestClip: false, note: "" },
-    inst: {}, ready: {}, preset: "",
+    inst: {}, ready: {}, preset: "", room: { items: [], done: false, preset: "" },
     confirms: S.confirmTemplate.map((label) => ({ id: uid(), label, done: false })), memo: "" };
 }
 
@@ -187,6 +241,7 @@ function progress(l) {
   let total = 0, done = 0;
   const add = (ok) => { total++; if (ok) done++; };
   add(l.clip.done);
+  if (l.room.items.length) add(l.room.done);
   if (l.graft.type !== "없음") add(l.graft.ready);
   if (l.graft.type === "자가 해면골") add(l.graft.harvestClip);
   const c = instCount(l);
@@ -318,6 +373,61 @@ function renderInstruments(l) {
   </div>`;
 }
 
+/* ---------- 수술방 세팅 ---------- */
+function pieceHTML(it) {
+  const kd = kindOf(it), s = it.s || 1, r = ((it.r || 0) % 360 + 360) % 360;
+  const lr = r > 90 && r <= 270 ? 180 : 0;   // 글자가 거꾸로 서지 않게
+  return `<div class="piece ${kd.cls || ""} ${UI.roomSel === it.id ? "sel" : ""}" data-piece="${it.id}" title="${esc(pieceName(it))}"
+    style="left:${it.x}%;top:${it.y}%;--w:${kd.w * s};--h:${kd.h * s};--r:${r}deg;--lr:${lr}deg">${kd.k === "patient" ? `<i class="head"><b>머리</b></i>` : ""}<span>${esc(pieceName(it))}</span></div>`;
+}
+
+function renderRoom(l) {
+  const R = l.room, b = `lists.${l.id}`;
+  const sel = R.items.find((i) => i.id === UI.roomSel);
+  const cp = S.roomPresets.find((p) => p.id === R.preset);
+  return `<div class="card" id="roomCard">
+    <div class="row-between"><h3>수술방 세팅 <span class="muted">· 장비 ${R.items.length}개</span></h3>
+      ${R.items.length ? `<label class="toolbar"><input type="checkbox" ${R.done ? "checked" : ""} data-bind="${b}.room.done"> <b>수술방 세팅 완료</b></label>` : ""}</div>
+    <p class="muted no-print" style="margin:4px 0 0">이번 수술에 쓸 장비를 누르면 배치도에 들어갑니다. 배치도에서 끌어 옮기고, 고른 장비는 아래 버튼으로 돌리거나 크기를 바꿉니다. 옮긴 자리는 바로 저장됩니다.</p>
+    <div class="room-layout">
+      <div>
+        <div class="chips room-palette no-print">${ROOM_KINDS.map((k) => { const on = R.items.some((i) => i.k === k.k);
+          return `<span class="chip ${on ? "on" : ""}" data-act="roomKind" data-v="${k.k}">${on ? "✓ " : ""}${esc(k.label)}</span>`; }).join("")}</div>
+        <div class="toolbar add-row no-print" style="margin:0 0 10px">
+          <input type="text" id="newRoomItem" placeholder="다른 장비 추가 (예: 석션기, C-arm)">
+          <button class="small" data-act="addRoomItem">추가</button></div>
+        <div class="room" id="room">${R.items.map(pieceHTML).join("")}${R.items.length ? "" : `<p class="room-empty">위에서 쓸 장비를 고르세요</p>`}</div>
+        <div class="toolbar room-tools no-print">${sel ? `<b>${esc(pieceName(sel))}</b>
+          <button class="small" data-act="roomRot" data-v="-45" title="왼쪽으로 45° 돌리기">↺ 돌리기</button>
+          <button class="small" data-act="roomRot" data-v="45" title="오른쪽으로 45° 돌리기">↻ 돌리기</button>
+          <button class="small" data-act="roomSize" data-v="-0.1">작게</button>
+          <button class="small" data-act="roomSize" data-v="0.1">크게</button>
+          <button class="small" data-act="roomDup">하나 더</button>
+          <button class="small link" data-act="roomDel">배치도에서 빼기</button>`
+          : `<span class="muted" style="font-size:.85rem">배치도의 장비를 누르면 돌리기·크기·빼기 버튼이 나옵니다. 컴퓨터에서는 키보드 화살표로도 옮길 수 있습니다.</span>`}</div>
+      </div>
+      <aside class="preset-panel no-print">
+        <h4>저장된 세팅</h4>
+        <p class="muted" style="margin:0">누르면 그 배치를 불러옵니다.</p>
+        <div class="preset-list">${S.roomPresets.length ? S.roomPresets.map((p) => `<div class="preset-row">
+          <button class="preset ${R.preset === p.id ? "on" : ""}" data-act="applyRoomPreset" data-id="${p.id}">
+            <span>${esc(p.name) || "(이름 없음)"}</span><small>장비 ${p.items.length}</small></button>
+          <button class="link del-preset ${UI.armed === `rpreset:${p.id}` ? "armed" : ""}" data-act="delRoomPreset" data-id="${p.id}" title="이 세팅 삭제">${ask(`rpreset:${p.id}`, "✕", "삭제?")}</button>
+        </div>`).join("") : `<p class="muted" style="margin:0;font-size:.85rem">아직 저장된 세팅이 없습니다.</p>`}</div>
+        ${UI.roomUndo && UI.roomUndo.list === l.id ? `<button class="small" data-act="roomUndo">↶ 불러오기 전으로 되돌리기</button>` : ""}
+        <hr>
+        <h4>지금 배치를 세팅으로 저장</h4>
+        <input type="text" id="roomPresetName" value="${esc(UI.roomPresetDraft)}" placeholder="${esc(l.procedure) || "예: 관절경 수술방"}">
+        <div class="toolbar">
+          <button class="small primary" data-act="saveRoomPreset">${ask("saveRoomPreset", "새 세팅으로 저장", "한 번 더 누르면 덮어씀")}</button>
+          ${cp ? `<button class="small" data-act="overwriteRoomPreset">${ask("overwriteRoom", `'${esc(cp.name)}'에 덮어쓰기`, "정말 덮어쓸까요?")}</button>` : ""}
+        </div>
+        ${UI.roomMsg ? `<p class="msg ${UI.roomMsgWarn ? "warn" : ""}">${esc(UI.roomMsg)}</p>` : ""}
+      </aside>
+    </div>
+  </div>`;
+}
+
 /* 엑셀처럼 수술(열) × 기구(행)로 프리셋을 한눈에 보고 고치는 표 */
 function renderMatrix() {
   const P = S.presets;
@@ -389,6 +499,8 @@ function renderForm() {
     </div>
   </div>
 
+  ${renderRoom(l)}
+
   <div class="card">
     <div class="row-between"><h3>털 깎을 부위</h3>
       <label class="toolbar"><input type="checkbox" ${l.clip.done ? "checked" : ""} data-bind="${b}.clip.done"> <b>털 깎기 완료</b></label></div>
@@ -446,6 +558,51 @@ function removeItem(id) {
   S.lists.forEach((l) => { delete l.inst[id]; delete l.ready[id]; });
 }
 
+const roomSay = (text, warn = false) => { UI.roomMsg = text; UI.roomMsgWarn = warn; };
+const clampPct = (v) => Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
+const selPiece = () => cur()?.room.items.find((i) => i.id === UI.roomSel);
+/* 새 장비는 정해 둔 자리에 놓되, 이미 무언가 있으면 조금 비켜 놓는다 */
+function freeSpot(R, x, y) {
+  for (let n = 0; n < 12 && R.items.some((i) => Math.abs(i.x - x) < 2 && Math.abs(i.y - y) < 2); n++) { x = clampPct(x + 4); y = clampPct(y + 4); }
+  return { x, y };
+}
+const roomItemsCopy = (items) => structuredClone(items).map((i) => ({ ...i, id: uid() }));
+
+/* 배치도: 장비를 끌어 옮긴다 (마우스·손가락 모두). 옮기는 동안은 화면을 다시 그리지 않고, 놓을 때 저장한다 */
+document.addEventListener("pointerdown", (e) => {
+  const room = e.target.closest?.("#room");
+  if (!room) return;
+  const el = e.target.closest(".piece");
+  if (!el) { if (UI.roomSel) { UI.roomSel = null; keepFocus(render); } return; }
+  const it = cur()?.room.items.find((i) => i.id === el.dataset.piece);
+  if (!it || e.button > 0) return;
+  e.preventDefault();
+  el.setPointerCapture?.(e.pointerId);
+  room.querySelectorAll(".piece.sel").forEach((p) => p.classList.remove("sel"));
+  el.classList.add("sel", "dragging");
+  UI.drag = { id: it.id, el, rect: room.getBoundingClientRect(), sx: e.clientX, sy: e.clientY, x0: it.x, y0: it.y, x: it.x, y: it.y, moved: false };
+});
+document.addEventListener("pointermove", (e) => {
+  const d = UI.drag;
+  if (!d) return;
+  const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+  if (!d.moved && Math.hypot(dx, dy) < 3) return;
+  d.moved = true;
+  d.x = clampPct(d.x0 + (dx / d.rect.width) * 100);
+  d.y = clampPct(d.y0 + (dy / d.rect.height) * 100);
+  d.el.style.left = d.x + "%"; d.el.style.top = d.y + "%";
+});
+function endDrag() {
+  const d = UI.drag;
+  if (!d) return;
+  UI.drag = null;
+  UI.roomSel = d.id;
+  const it = cur()?.room.items.find((i) => i.id === d.id);   // 옮기는 사이 다른 사람의 수정을 받았어도 지금 기록에서 찾는다
+  if (it && d.moved) { it.x = d.x; it.y = d.y; save(); } else keepFocus(render);
+}
+document.addEventListener("pointerup", endDrag);
+document.addEventListener("pointercancel", endDrag);
+
 bindInputs(() => S, save);
 /* 기구를 다른 분류로 옮기기 */
 document.addEventListener("change", (e) => {
@@ -457,7 +614,10 @@ document.addEventListener("change", (e) => {
   scheduleRender(save);
 });
 /* 프리셋 이름 입력칸은 다시 그려도 지워지지 않게 따로 기억한다 */
-document.addEventListener("input", (e) => { if (e.target.id === "presetName") UI.presetDraft = e.target.value; });
+document.addEventListener("input", (e) => {
+  if (e.target.id === "presetName") UI.presetDraft = e.target.value;
+  if (e.target.id === "roomPresetName") UI.roomPresetDraft = e.target.value;
+});
 document.addEventListener("toggle", (e) => { if (e.target.id === "matrix") UI.matrixOpen = e.target.open; }, true);
 
 bindActions({
@@ -472,7 +632,7 @@ bindActions({
   duplicate() {
     const c = structuredClone(cur());
     c.id = uid(); c.date = today(); c.animal = ""; c.breed = ""; c.weight = ""; c.age = ""; c.sex = ""; c.memo = "";
-    c.clip.done = false; c.graft.ready = false; c.graft.harvestClip = false; c.ready = {};
+    c.clip.done = false; c.graft.ready = false; c.room.done = false; c.graft.harvestClip = false; c.ready = {};
     c.confirms.forEach((i) => { i.id = uid(); i.done = false; });
     S.lists.push(c); S.selected = c.id; save();
   },
@@ -545,7 +705,7 @@ bindActions({
       const p = { id: uid(), name, on: oIds(l) };
       S.presets.push(p); l.preset = p.id;
     }
-    UI.presetDraft = ""; say(`'${name}' 프리셋을 저장했습니다 (O ${oIds(l).length}개).`); save();
+    UI.presetDraft = ""; document.getElementById("presetName")?.blur(); say(`'${name}' 프리셋을 저장했습니다 (O ${oIds(l).length}개).`); save();
   },
   overwritePreset() {
     if (!armed("overwrite")) return;
@@ -559,6 +719,73 @@ bindActions({
     if (!armed(`preset:${d.id}`)) return;
     S.presets = S.presets.filter((p) => p.id !== d.id);
     S.lists.forEach((l) => { if (l.preset === d.id) l.preset = ""; });
+    save();
+  },
+
+  /* 수술방 세팅 */
+  roomKind(d) {
+    const R = cur().room;
+    if (R.items.some((i) => i.k === d.v)) {
+      R.items = R.items.filter((i) => i.k !== d.v);
+      if (!selPiece()) UI.roomSel = null;
+    } else {
+      const kd = ROOM_KINDS.find((k) => k.k === d.v);
+      const it = { id: uid(), k: d.v, ...freeSpot(R, kd.x, kd.y), r: 0, s: 1 };
+      R.items.push(it); UI.roomSel = it.id;
+    }
+    save();
+  },
+  addRoomItem() {
+    const el = document.getElementById("newRoomItem");
+    const label = el.value.trim();
+    if (!label) return el.focus();
+    const R = cur().room;
+    const it = { id: uid(), k: "custom", label, ...freeSpot(R, CUSTOM_KIND.x, CUSTOM_KIND.y), r: 0, s: 1 };
+    R.items.push(it); UI.roomSel = it.id; save();
+  },
+  roomRot(d) { const it = selPiece(); if (!it) return; it.r = (((it.r || 0) + Number(d.v)) % 360 + 360) % 360; save(); },
+  roomSize(d) { const it = selPiece(); if (!it) return; it.s = Math.round(Math.max(0.5, Math.min(2.5, (it.s || 1) + Number(d.v))) * 10) / 10; save(); },
+  roomDup() {
+    const it = selPiece(); if (!it) return;
+    const c = { ...structuredClone(it), id: uid(), ...freeSpot(cur().room, it.x, it.y) };
+    cur().room.items.push(c); UI.roomSel = c.id; save();
+  },
+  roomDel() { const R = cur().room; R.items = R.items.filter((i) => i.id !== UI.roomSel); UI.roomSel = null; save(); },
+  applyRoomPreset(d) {
+    const l = cur(), p = S.roomPresets.find((x) => x.id === d.id);
+    UI.roomUndo = { list: l.id, items: structuredClone(l.room.items), preset: l.room.preset };
+    l.room.items = roomItemsCopy(p.items); l.room.preset = p.id; UI.roomSel = null;
+    roomSay(`'${p.name}' 배치를 불러왔습니다. 이번 수술에 맞게 옮기세요.`); save();
+  },
+  roomUndo() {
+    const l = cur(), u = UI.roomUndo;
+    l.room.items = u.items; l.room.preset = u.preset; UI.roomUndo = null; UI.roomSel = null;
+    roomSay("불러오기 전으로 되돌렸습니다."); save();
+  },
+  saveRoomPreset() {
+    const l = cur();
+    const name = (UI.roomPresetDraft || l.procedure || "").trim();
+    if (!name) { roomSay("세팅 이름을 적어 주세요.", true); keepFocus(render); document.getElementById("roomPresetName")?.focus(); return; }
+    if (!l.room.items.length) { roomSay("배치도에 장비를 먼저 넣어 주세요.", true); keepFocus(render); return; }
+    const same = S.roomPresets.find((p) => p.name.trim() === name);
+    if (same) {
+      if (!armed("saveRoomPreset")) { roomSay(`'${name}' 세팅이 이미 있습니다. 한 번 더 누르면 지금 배치로 덮어씁니다.`, true); keepFocus(render); return; }
+      same.items = roomItemsCopy(l.room.items); l.room.preset = same.id;
+    } else {
+      const p = { id: uid(), name, items: roomItemsCopy(l.room.items) };
+      S.roomPresets.push(p); l.room.preset = p.id;
+    }
+    UI.roomPresetDraft = ""; document.getElementById("roomPresetName")?.blur(); roomSay(`'${name}' 세팅을 저장했습니다 (장비 ${l.room.items.length}개).`); save();
+  },
+  overwriteRoomPreset() {
+    if (!armed("overwriteRoom")) return;
+    const l = cur(), p = S.roomPresets.find((x) => x.id === l.room.preset);
+    p.items = roomItemsCopy(l.room.items); roomSay(`'${p.name}' 세팅을 지금 배치로 바꿨습니다.`); save();
+  },
+  delRoomPreset(d) {
+    if (!armed(`rpreset:${d.id}`)) return;
+    S.roomPresets = S.roomPresets.filter((p) => p.id !== d.id);
+    S.lists.forEach((l) => { if (l.room?.preset === d.id) l.room.preset = ""; });
     save();
   },
 
@@ -584,13 +811,26 @@ document.addEventListener("keydown", (e) => {
   if (t.id === "newConfirm") document.querySelector('[data-act="addConfirm"]').click();
   if (t.id === "newCat") document.querySelector('[data-act="addCat"]').click();
   if (t.id === "presetName") document.querySelector('[data-act="savePreset"]').click();
+  if (t.id === "newRoomItem") document.querySelector('[data-act="addRoomItem"]').click();
+  if (t.id === "roomPresetName") document.querySelector('[data-act="saveRoomPreset"]').click();
+});
+/* 배치도에서 고른 장비를 키보드 화살표로 옮긴다 (Shift 를 같이 누르면 크게) */
+document.addEventListener("keydown", (e) => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  const it = step && selPiece();
+  if (!it || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  e.preventDefault();
+  const n = e.shiftKey ? 5 : 1;
+  it.x = clampPct(it.x + step[0] * n); it.y = clampPct(it.y + step[1] * n);
+  save();
 });
 /* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
 addEventListener("storage", (e) => {
   if (e.key !== "lab:preop" || !e.newValue) return;
   S = Store.get("preop", PREOP_DEFAULT);
   if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
-  migrate(); S.lists.forEach(fixList); keepFocus(render);
+  migrate(); S.roomPresets ||= []; S.lists.forEach(fixList);
+  if (!UI.drag) keepFocus(render);   // 장비를 끌고 있으면 놓을 때 다시 그린다
 });
 document.addEventListener("DOMContentLoaded", () => { localStorage.setItem("lab:preop", JSON.stringify(S)); render(); });
 /* 아무도 아직 저장하지 않았으면 기본 기구 목록·프리셋을 저장해 모두가 같은 목록을 쓰게 한다 */

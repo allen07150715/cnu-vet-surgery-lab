@@ -7,7 +7,7 @@ const SHARED_API_URL = "https://script.google.com/macros/s/AKfycbz6yXbzI6nrkS62p
    여기 없는 값(고른 항목, 걸러 보기, 작성 중인 반출 등록 칸)은 사람마다 따로 둔다. */
 const SHARED_SPEC = {
   grad: { lists: ["students"], docs: ["settings"] },
-  preop: { lists: ["lists", "presets"], docs: ["catalog", "confirmTemplate"] },
+  preop: { lists: ["lists", "presets", "roomPresets"], docs: ["catalog", "confirmTemplate"] },
   cadaver: { lists: ["reports"], docs: [] },
   checkout: { lists: ["entries"], docs: [] },
 };
