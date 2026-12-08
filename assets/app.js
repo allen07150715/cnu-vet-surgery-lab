@@ -1,4 +1,4 @@
-/* 공통 기능: 상단 메뉴, 브라우저 저장, 내보내기/가져오기 */
+/* 공통 기능: 상단 메뉴, 브라우저 저장 */
 const LAB = {
   name: "충남대학교 수의과대학 외과 연구실",   // 연구실 이름은 여기만 바꾸면 모든 페이지에 반영됩니다
   sub: "Chungnam National University · College of Veterinary Medicine",
@@ -166,30 +166,6 @@ function bindActions(handlers) {
     const fn = handlers[el.dataset.act];
     if (fn) { e.preventDefault(); fn(el.dataset, el); }
   });
-}
-
-function downloadJSON(filename, data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
-function importJSON(callback) {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "application/json,.json";
-  input.onchange = () => {
-    const file = input.files[0];
-    if (!file) return;
-    file.text().then((t) => {
-      try { callback(JSON.parse(t)); }
-      catch (e) { alert("파일을 읽지 못했습니다. 이 페이지에서 내보낸 JSON 파일인지 확인해 주세요."); }
-    });
-  };
-  input.click();
 }
 
 function bar(fraction, warn) {

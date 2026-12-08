@@ -165,8 +165,6 @@ function renderList() {
       <div class="toolbar">
         <select id="who"><option value="">전체 작성자</option>${names.map((n) => `<option ${n === S.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
         <a class="btn small" href="cadaver-summary.html">술기별 현황 →</a>
-        <button class="small" data-act="export">내보내기</button>
-        <button class="small" data-act="import">가져오기</button>
       </div>
     </div>
     ${shown.length ? `<table>
@@ -484,23 +482,6 @@ bindActions({
     a.href = URL.createObjectURL(blob);
     a.download = `카데바실습보고서_${r.date || today()}_${r.trainee || "작성자"}.html`;
     a.click(); URL.revokeObjectURL(a.href);
-  },
-  async export() {
-    const allPhotos = {};
-    for (const r of S.reports) for (const s of SLOTS) {
-      const p = await PhotoDB.get(`${r.id}:${s}`);
-      if (p) allPhotos[`${r.id}:${s}`] = p;
-    }
-    downloadJSON(`카데바실습보고서_${today()}.json`, { ...S, photos: allPhotos });
-  },
-  import() {
-    importJSON(async (data) => {
-      if (!data.reports) return alert("카데바 실습 보고서 페이지에서 내보낸 파일이 아닙니다.");
-      if (!confirm(Shared.on ? "연구실 공유 보고서 전체를 파일 내용으로 바꿀까요? 파일에 없는 보고서는 모든 사람에게서 지워집니다." : "지금 이 브라우저의 보고서 기록을 파일 내용으로 바꿀까요?")) return;
-      for (const [k, p] of Object.entries(data.photos || {})) await PhotoDB.set(k, p);
-      delete data.photos;
-      S = data; save(); loadPhotos();
-    });
   },
 });
 

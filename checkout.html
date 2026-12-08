@@ -67,10 +67,6 @@
       <h1>실습 물품 반출</h1>
       <p>카데바 실습 때 반출하는 카데바와 기구를 시간대별로 기록하고, 이어서 카데바 실습 보고서를 씁니다.</p>
     </div>
-    <div class="toolbar no-print">
-      <button data-act="export">내보내기</button>
-      <button data-act="import">가져오기</button>
-    </div>
   </div>
 
   <div class="flow">
@@ -80,8 +76,7 @@
   </div>
 
   <div class="notice no-print">
-    <span class="local-only">지금은 기록과 사진이 <b>이 브라우저에만</b> 저장됩니다. 연구실 사람들이 각자 휴대폰·컴퓨터에서 올린 기록을 한곳에서 보려면 공유 저장소를 연결해야 합니다.
-    그 전까지는 '내보내기'한 파일을 다른 컴퓨터에서 '가져오기'해서 옮길 수 있습니다.</span>
+    <span class="local-only">지금은 기록과 사진이 <b>이 브라우저에만</b> 저장됩니다. 연구실 사람들이 각자 휴대폰·컴퓨터에서 올린 기록을 한곳에서 보려면 공유 저장소를 연결해야 합니다.</span>
     <span class="shared-only">기록과 사진은 연구실 공유 저장소에 저장되어, 각자 휴대폰·컴퓨터에서 올린 기록이 이 화면에 함께 보입니다.</span>
   </div>
 
@@ -408,22 +403,6 @@ bindActions({
   },
   zoom(d) { UI.box = d.pid; renderBox(); },
   closeBox() { UI.box = null; renderBox(); },
-  async export() {
-    const photos = {};
-    for (const pid of [...S.draft.ph, ...S.entries.flatMap(allPhotos)]) photos[pid] = await PhotoDB.get(`co:${pid}`);
-    downloadJSON(`실습물품반출_${today()}.json`, { ...S, photos });
-  },
-  import() {
-    importJSON(async (data) => {
-      if (!data.entries) return alert("실습 물품 반출 페이지에서 내보낸 파일이 아닙니다.");
-      const ids = new Set(S.entries.map((e) => e.id));
-      const add = data.entries.filter((e) => !ids.has(e.id));
-      for (const [pid, p] of Object.entries(data.photos || {})) if (p) await PhotoDB.set(`co:${pid}`, p);
-      S.entries.push(...add);
-      alert(`기록 ${add.length}건을 더했습니다. (이미 있던 기록 ${data.entries.length - add.length}건은 그대로 둠)`);
-      save();
-    });
-  },
 });
 
 /* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 */

@@ -79,8 +79,6 @@
     </div>
     <div class="toolbar no-print">
       <button class="primary" data-act="newList">+ 새 체크리스트</button>
-      <button data-act="export">내보내기</button>
-      <button data-act="import">가져오기</button>
     </div>
   </div>
 
@@ -578,18 +576,6 @@ bindActions({
     setTimeout(() => { UI.confirmSaved = false; keepFocus(render); }, 3000);
   },
   print() { window.print(); },
-  export() { downloadJSON(`수술전체크리스트_${today()}.json`, S); },
-  import() {
-    importJSON((data) => {
-      if (!data.lists) return alert("수술 전 체크리스트 페이지에서 내보낸 파일이 아닙니다.");
-      if (!confirm(Shared.on ? "연구실 공유 체크리스트·기구 목록·프리셋 전체를 파일 내용으로 바꿀까요? 모든 사람에게 반영됩니다." : "지금 이 브라우저의 체크리스트·기구 목록·프리셋을 파일 내용으로 바꿀까요?")) return;
-      S = data;
-      if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
-      migrate();
-      S.lists.forEach(fixList);
-      save();
-    });
-  },
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.isComposing) return;

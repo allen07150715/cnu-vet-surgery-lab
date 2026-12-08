@@ -23,14 +23,12 @@
     </div>
     <div class="toolbar no-print">
       <button class="primary" data-act="addStudent">+ 학생 추가</button>
-      <button data-act="export">내보내기</button>
-      <button data-act="import">가져오기</button>
       <button data-act="print">인쇄</button>
     </div>
   </div>
 
   <div class="notice no-print">
-    <span class="local-only">입력한 내용은 지금 쓰는 브라우저에만 저장됩니다. 다른 컴퓨터와 나누려면 <b>내보내기</b>로 파일을 저장한 뒤 <b>가져오기</b>로 불러오세요.</span>
+    <span class="local-only">입력한 내용은 지금 쓰는 브라우저에만 저장됩니다.</span>
     <span class="shared-only">기록은 연구실 공유 저장소에 저장되어 연구실 사람들이 함께 보고 고칩니다.</span>
     졸업 기준이 바뀌면 아래 <b>요건 설정</b>에서 고칠 수 있습니다.
   </div>
@@ -397,14 +395,6 @@ bindActions({
   },
   addCheck() { S.settings.checks.push({ id: uid(), label: "새 요건" }); save(); },
   delCheck(d) { S.settings.checks = S.settings.checks.filter((c) => c.id !== d.id); save(); },
-  export() { downloadJSON(`졸업요건_${today()}.json`, S); },
-  import() {
-    importJSON((data) => {
-      if (!data.students || !data.settings) return alert("졸업요건 페이지에서 내보낸 파일이 아닙니다.");
-      if (!confirm(Shared.on ? "연구실 공유 졸업요건 기록 전체를 파일 내용으로 바꿀까요? 모든 사람에게 반영됩니다." : "지금 이 브라우저의 졸업요건 기록을 파일 내용으로 바꿀까요?")) return;
-      S = data; save();
-    });
-  },
   print() { window.print(); },
 });
 /* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
