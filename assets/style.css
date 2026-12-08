@@ -141,3 +141,17 @@ td input[type=text], td select { width: 100%; }
   .chip.on { display: inline-flex; background: #fff; color: #000; border: 1px solid #000; }
   .notice { display: none; }
 }
+
+/* ---------- 공유 저장소 ---------- */
+html.shared-on .local-only { display: none; }
+html:not(.shared-on) .shared-only { display: none; }
+.sync-badge { font-size: .72rem; padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.14); color: #d6f1ec; white-space: nowrap; align-self: center; margin-left: -12px; }
+.sync-badge.saving { color: #fff3d6; }
+.sync-badge.off { background: #b3473e; color: #fff; }
+.sync-login { position: fixed; inset: 0; z-index: 100; background: rgba(15, 30, 45, .72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.sync-login form { width: min(380px, 100%); margin: 0; }
+.sync-login h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.sync-login input { width: 100%; margin: 10px 0 4px; }
+.sync-login button { width: 100%; }
+.sync-login .errors { color: var(--red); font-size: .85rem; min-height: 1.2em; margin: 4px 0 10px; }
+@media print { .sync-badge, .sync-login { display: none !important; } }

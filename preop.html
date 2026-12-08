@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/app.js"></script>
 <script src="assets/preop-defaults.js"></script>
+<script src="assets/shared.js"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -84,7 +85,7 @@
   </div>
 
   <div class="notice no-print">
-    입력한 내용은 지금 쓰는 브라우저에만 저장됩니다. <b>보호자 이름·연락처·주소는 입력하지 마세요.</b>
+    <span class="local-only">입력한 내용은 지금 쓰는 브라우저에만 저장됩니다.</span><span class="shared-only">기록은 연구실 공유 저장소에 저장되어 연구실 사람들이 함께 보고 고칩니다.</span> <b>보호자 이름·연락처·주소는 입력하지 마세요.</b>
     준비 기구는 기구마다 <b>O(필요) / X(불필요)</b>를 고르고, 오른쪽 <b>자주 하는 수술</b>을 누르면 그 수술의 기본 준비물이 한 번에 채워집니다.
   </div>
 
@@ -107,7 +108,8 @@ const DEFAULT_CONFIRMS = ["보호자 동의서 확인", "금식 확인", "혈액
 const OLD_EXAMPLE_INSTRUMENTS = ["기본 수술 기구 세트", "파워 드릴·톱", "임플란트 세트 (플레이트·스크류 등)", "C-arm (투시 장비)",
   "전기소작기", "흡인기", "봉합사", "드레이프·거즈", "붕대·부목 재료"];
 
-let S = Store.get("preop", { lists: [], selected: null, confirmTemplate: DEFAULT_CONFIRMS });
+const PREOP_DEFAULT = { lists: [], selected: null, confirmTemplate: DEFAULT_CONFIRMS };
+let S = Store.get("preop", PREOP_DEFAULT);
 const UI = { show: "all", edit: false, armed: null, undo: null, msg: "", msgWarn: false, presetDraft: "", matrixOpen: false };
 
 const allItems = () => S.catalog.flatMap((c) => c.items.map((i) => ({ ...i, cat: c.id })));
@@ -123,6 +125,7 @@ function findItem(label, loose = false) {
 function migrate() {
   if (S.catalog) return;
   S.catalog = structuredClone(DEFAULT_CATALOG);
+  if (Array.isArray(S.presets)) return;   // 공유 저장소에서 프리셋만 먼저 받은 경우
   S.presets = structuredClone(DEFAULT_PRESETS);
   const idOf = (label) => {
     const hit = findItem(label, true);   // 예전 이름 'Wire'도 'Wire pack / K-wire'로 맞춘다
@@ -579,7 +582,7 @@ bindActions({
   import() {
     importJSON((data) => {
       if (!data.lists) return alert("수술 전 체크리스트 페이지에서 내보낸 파일이 아닙니다.");
-      if (!confirm("지금 이 브라우저의 체크리스트·기구 목록·프리셋을 파일 내용으로 바꿀까요?")) return;
+      if (!confirm(Shared.on ? "연구실 공유 체크리스트·기구 목록·프리셋 전체를 파일 내용으로 바꿀까요? 모든 사람에게 반영됩니다." : "지금 이 브라우저의 체크리스트·기구 목록·프리셋을 파일 내용으로 바꿀까요?")) return;
       S = data;
       if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
       migrate();
@@ -597,8 +600,15 @@ document.addEventListener("keydown", (e) => {
   if (t.id === "presetName") document.querySelector('[data-act="savePreset"]').click();
 });
 /* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
-addEventListener("storage", (e) => { if (e.key === "lab:preop" && e.newValue) { S = JSON.parse(e.newValue); S.lists.forEach(fixList); keepFocus(render); } });
+addEventListener("storage", (e) => {
+  if (e.key !== "lab:preop" || !e.newValue) return;
+  S = Store.get("preop", PREOP_DEFAULT);
+  if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
+  migrate(); S.lists.forEach(fixList); keepFocus(render);
+});
 document.addEventListener("DOMContentLoaded", () => { localStorage.setItem("lab:preop", JSON.stringify(S)); render(); });
+/* 아무도 아직 저장하지 않았으면 기본 기구 목록·프리셋을 저장해 모두가 같은 목록을 쓰게 한다 */
+Shared.afterSync(() => { if (!localStorage.getItem("lab:preop")) Store.set("preop", S); });
 </script>
 </body>
 </html>

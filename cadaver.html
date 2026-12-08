@@ -8,6 +8,7 @@
 <script src="assets/app.js"></script>
 <script src="assets/cadaver-common.js"></script>
 <script src="assets/photos.js"></script>
+<script src="assets/shared.js"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -105,7 +106,8 @@ const SLOTS = ["post1", "post2", "out", "in"];
 const CAMERA = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
 
 /* ---------- 상태 ---------- */
-let S = Store.get("cadaver", { reports: [], selected: null, who: "", mode: "edit" });
+const CADAVER_DEFAULT = { reports: [], selected: null, who: "", mode: "edit" };
+let S = Store.get("cadaver", CADAVER_DEFAULT);
 if (S.mode !== "preview") S.mode = "edit";
 let photos = {};            // 지금 열린 보고서의 사진 (slot → dataURL)
 const save = () => { Store.set("cadaver", S); keepFocus(render); };
@@ -173,7 +175,7 @@ function renderList() {
           <td>${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span></td>
           <td><button class="link" data-act="del" data-id="${r.id}" title="삭제">✕</button></td></tr>`; }).join("")}
     </table>` : `<p class="muted">보고서가 없습니다. 실습 물품 반출 기록에서 '보고서 쓰기'를 누르면 여기에 생깁니다.</p>`}
-    <p class="muted" style="margin:8px 0 0">작성 내용은 이 브라우저에 자동 저장됩니다. 술기별 횟수와 사람별 기록은 <a href="cadaver-summary.html">카데바 실습 현황</a>에서 봅니다.</p>`;
+    <p class="muted" style="margin:8px 0 0">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다. 술기별 횟수와 사람별 기록은 <a href="cadaver-summary.html">카데바 실습 현황</a>에서 봅니다.</p>`;
 }
 
 function renderNav() {
@@ -269,7 +271,7 @@ function renderEditor() {
   </section>
 
   <div class="bottom-bar no-print">
-    <span class="muted">작성 내용은 이 브라우저에 자동 저장됩니다.</span>
+    <span class="muted">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다.</span>
     <div class="toolbar"><a class="btn" href="${backHref(r)}">← 반출 기록으로</a><button class="primary" data-act="mode" data-m="preview">미리보기 →</button></div>
   </div>`;
 }
@@ -356,10 +358,11 @@ function render() { renderHero(); renderList(); renderNav(); renderEditor(); ren
 
 async function loadPhotos() {
   const r = cur();
-  photos = {};
-  if (!r) return;
-  for (const s of SLOTS) photos[s] = await PhotoDB.get(`${r.id}:${s}`);
-  if (cur() === r) keepFocus(render);
+  if (!r) { photos = {}; return; }
+  const got = {};
+  /* 공유 저장소에서는 사진을 올렸다고 표시된 칸만 받아 온다 */
+  for (const s of SLOTS) got[s] = await PhotoDB.get(`${r.id}:${s}`, !!(r.has || {})[s]);
+  if (cur() === r) { photos = got; keepFocus(render); }
 }
 function openReport(id) { S.selected = id; Store.set("cadaver", S); photos = {}; render(); loadPhotos(); }
 
@@ -485,7 +488,7 @@ bindActions({
   import() {
     importJSON(async (data) => {
       if (!data.reports) return alert("카데바 실습 보고서 페이지에서 내보낸 파일이 아닙니다.");
-      if (!confirm("지금 이 브라우저의 보고서 기록을 파일 내용으로 바꿀까요?")) return;
+      if (!confirm(Shared.on ? "연구실 공유 보고서 전체를 파일 내용으로 바꿀까요? 파일에 없는 보고서는 모든 사람에게서 지워집니다." : "지금 이 브라우저의 보고서 기록을 파일 내용으로 바꿀까요?")) return;
       for (const [k, p] of Object.entries(data.photos || {})) await PhotoDB.set(k, p);
       delete data.photos;
       S = data; save(); loadPhotos();
@@ -497,9 +500,10 @@ bindActions({
 addEventListener("storage", (e) => {
   if (e.key !== "lab:cadaver" || !e.newValue) return;
   const before = S.selected;
-  S = JSON.parse(e.newValue);
+  S = Store.get("cadaver", CADAVER_DEFAULT);
   if (S.mode !== "preview") S.mode = "edit";
-  if (S.selected !== before || !cur()) { if (!cur() && S.reports.length) S.selected = S.reports[0].id; photos = {}; loadPhotos(); }
+  if (S.selected !== before || !cur()) { if (!cur() && S.reports.length) S.selected = S.reports[0].id; photos = {}; }
+  loadPhotos();   // 다른 사람이 올린 사진도 받아 온다
   keepFocus(render);
 });
 /* 실습 물품 반출 기록에서 '보고서 쓰기'로 들어오면 그 기록(실습자·날짜·카데바 번호·술기·기구 사진)으로 새 보고서를 시작한다 */

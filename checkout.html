@@ -8,6 +8,7 @@
 <script src="assets/app.js"></script>
 <script src="assets/cadaver-common.js"></script>
 <script src="assets/photos.js"></script>
+<script src="assets/shared.js"></script>
 <style>
   .flow { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
   .flow div { flex: 1 1 200px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: .86rem; }
@@ -76,8 +77,9 @@
   </div>
 
   <div class="notice no-print">
-    지금은 기록과 사진이 <b>이 브라우저에만</b> 저장됩니다. 연구실 사람들이 각자 휴대폰·컴퓨터에서 올린 기록을 한곳에서 보려면 공유 저장소를 연결해야 합니다.
-    그 전까지는 '내보내기'한 파일을 다른 컴퓨터에서 '가져오기'해서 옮길 수 있습니다.
+    <span class="local-only">지금은 기록과 사진이 <b>이 브라우저에만</b> 저장됩니다. 연구실 사람들이 각자 휴대폰·컴퓨터에서 올린 기록을 한곳에서 보려면 공유 저장소를 연결해야 합니다.
+    그 전까지는 '내보내기'한 파일을 다른 컴퓨터에서 '가져오기'해서 옮길 수 있습니다.</span>
+    <span class="shared-only">기록과 사진은 연구실 공유 저장소에 저장되어, 각자 휴대폰·컴퓨터에서 올린 기록이 이 화면에 함께 보입니다.</span>
   </div>
 
   <div class="card" id="nowCard"></div>
@@ -101,7 +103,8 @@ const CAMERA = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stro
 const localDT = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const newDraft = (who = "") => ({ who, with: "", when: localDT(), place: "", cadaverNo: "", side: "", procedure: "", memo: "", ph: [] });
 
-let S = Store.get("checkout", { entries: [], draft: null, range: "all", who: "", status: "" });
+const CHECKOUT_DEFAULT = { entries: [], draft: null, range: "all", who: "", status: "" };
+let S = Store.get("checkout", CHECKOUT_DEFAULT);
 S.draft ||= newDraft();
 if (S.status === "out") S.status = "report";   // 예전 '반출 중' 필터
 /* 사진도 장소도 아직 안 넣은 등록 칸이면 실습 일시를 지금 시각으로 맞춘다 */
@@ -173,7 +176,7 @@ async function addPhotos(target, files) {
   save();
 }
 async function loadPhotos() {
-  const want = [...S.draft.ph, ...S.entries.flatMap(allPhotos)].filter((p) => !(p in PH));
+  const want = [...S.draft.ph, ...S.entries.flatMap(allPhotos)].filter((p) => !PH[p]);
   if (!want.length) return;
   for (const pid of want) PH[pid] = await PhotoDB.get(`co:${pid}`);
   keepFocus(render);
@@ -416,7 +419,7 @@ bindActions({
 
 /* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 */
 addEventListener("storage", (e) => {
-  if (e.key === "lab:checkout" && e.newValue) { S = JSON.parse(e.newValue); S.draft ||= newDraft(); keepFocus(render); loadPhotos(); }
+  if (e.key === "lab:checkout" && e.newValue) { S = Store.get("checkout", CHECKOUT_DEFAULT); S.draft ||= newDraft(); keepFocus(render); loadPhotos(); }
   if (e.key === "lab:cadaver") keepFocus(render);   // 보고서를 쓰면 진행률을 바로 고친다
 });
 /* 보고서를 쓰고 '뒤로'로 돌아오면 진행률을 다시 그린다 */

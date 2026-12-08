@@ -80,7 +80,11 @@ const Store = {
   get(key, fallback) {
     try {
       const raw = localStorage.getItem("lab:" + key);
-      return raw ? JSON.parse(raw) : structuredClone(fallback);
+      if (!raw) return structuredClone(fallback);
+      const v = JSON.parse(raw);
+      /* 저장된 값에 빠진 칸은 기본값으로 채운다 (공유 저장소에서 일부만 받아 온 경우) */
+      const plain = (x) => x && typeof x === "object" && !Array.isArray(x);
+      return plain(v) && plain(fallback) ? Object.assign(structuredClone(fallback), v) : v;
     } catch (e) {
       return structuredClone(fallback);
     }
@@ -125,11 +129,14 @@ function keepFocus(render) {
   const key = a && a !== document.body ? (a.dataset?.bind || a.id) : null;
   let ss = null, se = null;
   try { ss = a.selectionStart; se = a.selectionEnd; } catch (e) {}
+  /* 아직 칸을 떠나지 않아 저장되지 않은 글자 (다른 사람이 고친 내용을 받아 다시 그려도 지워지지 않게) */
+  const typing = a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["checkbox", "radio", "file", "button", "submit"].includes(a.type))) ? a.value : null;
   const y = window.scrollY;
   render();
   if (key) {
     const el = document.querySelector(`[data-bind="${CSS.escape(key)}"]`) || document.getElementById(key);
     if (el && el !== document.activeElement) {
+      if (typing != null && "value" in el && el.value !== typing) el.value = typing;
       el.focus({ preventScroll: true });
       try { if (ss != null) el.setSelectionRange(ss, se); } catch (e) {}
     }
