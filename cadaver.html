@@ -57,6 +57,8 @@
   .photo .ph-empty { text-align: center; color: var(--muted); font-size: .85rem; pointer-events: none; }
   .photo .ph-empty svg { color: #1e5656; margin-bottom: 6px; }
   .photo .ph-del { position: absolute; top: 8px; right: 8px; background: rgba(255,255,255,.92); }
+  .photo .ph-touch { flex-direction: column; gap: 10px; width: 70%; }
+  .photo .ph-touch button { width: 100%; padding: 11px; }
   .dt-row { display: flex; gap: 6px; }
   .dt-row input { flex: 1; }
 
@@ -199,7 +201,8 @@ function photoBox(slot, label) {
   return `<div><span class="field-label">${label}</span>
     <div class="photo" data-slot="${slot}">
       ${src ? `<img src="${src}" alt="${label}"><button class="small ph-del" data-act="delPhoto" data-slot="${slot}">삭제</button>`
-            : `<div class="ph-empty">${CAMERA}<br>클릭 또는 끌어다 놓기<br><small>JPG · PNG</small></div>`}
+            : `<div class="ph-empty only-mouse">${CAMERA}<br>클릭 또는 끌어다 놓기<br><small>JPG · PNG</small></div>
+               <div class="ph-touch only-touch"><button class="primary" data-act="shoot" data-slot="${slot}" data-cap="1">카메라로 찍기</button><button data-act="shoot" data-slot="${slot}">앨범에서 고르기</button></div>`}
     </div></div>`;
 }
 
@@ -390,14 +393,18 @@ bindInputs(() => S, (el) => {
 
 document.addEventListener("change", (e) => { if (e.target.id === "who") { S.who = e.target.value; save(); } });
 
-/* 사진 칸: 클릭, 끌어다 놓기 */
+/* 사진 칸: 클릭, 끌어다 놓기. 휴대폰은 카메라로 바로 찍기(capture) 또는 앨범에서 고르기 */
+function pickPhoto(slot, camera) {
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = "image/*";
+  if (camera) input.setAttribute("capture", "environment");
+  input.onchange = () => setPhoto(slot, input.files[0]);
+  input.click();
+}
 document.addEventListener("click", (e) => {
   const box = e.target.closest(".photo");
   if (!box || e.target.closest("[data-act]")) return;
-  const input = document.createElement("input");
-  input.type = "file"; input.accept = "image/*";
-  input.onchange = () => setPhoto(box.dataset.slot, input.files[0]);
-  input.click();
+  pickPhoto(box.dataset.slot, false);
 });
 document.addEventListener("dragover", (e) => { const b = e.target.closest(".photo"); if (b) { e.preventDefault(); b.classList.add("drag"); } });
 document.addEventListener("dragleave", (e) => { const b = e.target.closest(".photo"); if (b) b.classList.remove("drag"); });
@@ -451,6 +458,7 @@ bindActions({
   },
   qaAdd() { cur().qa.push(qa()); save(); },
   qaDel(d) { const r = cur(); r.qa = r.qa.filter((x) => x.id !== d.id); if (!r.qa.length) r.qa.push(qa()); save(); },
+  shoot(d) { pickPhoto(d.slot, !!d.cap); },
   async delPhoto(d) {
     const r = cur();
     await PhotoDB.set(`${r.id}:${d.slot}`, null);

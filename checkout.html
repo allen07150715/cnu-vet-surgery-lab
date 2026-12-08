@@ -18,7 +18,10 @@
   .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 92px;
     border: 2px dashed #c9d2dc; border-radius: 8px; color: var(--muted); font-size: .82rem; text-align: center; cursor: pointer; padding: 8px; background: #fafbfc; }
   .drop:hover, .drop.over { border-color: var(--teal); color: #1b6b61; background: var(--teal-soft); }
-  .drop input { display: none; }
+  .drop input, .pick-touch input { display: none; }
+  .pick-touch { flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 2px dashed #c9d2dc; border-radius: 8px; background: #fafbfc; }
+  .pick-touch .pick-title { flex-basis: 100%; font-size: .82rem; color: var(--muted); }
+  .pick-touch .btn { flex: 1 1 120px; justify-content: center; text-align: center; padding: 10px 8px; white-space: nowrap; }
   .drop svg { opacity: .7; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .thumb { position: relative; width: 84px; height: 84px; border-radius: 6px; overflow: hidden; background: #eceff3; }
@@ -97,6 +100,7 @@ const STEPS = [
 const REPORT_LABEL = "③ 카데바 보고서 작성";
 const SIDES = ["좌", "우", "양측"];
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const CAMERA_SM = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
 const CAMERA = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
 
 /* 현재 시각을 datetime-local 형식(YYYY-MM-DDTHH:MM, 이 컴퓨터 시간)으로 */
@@ -144,8 +148,13 @@ function thumbs(list, target, editable) {
     ${editable ? `<button class="del ${UI.armed === `ph:${pid}` ? "armed" : ""}" data-act="delPhoto" data-t="${target}" data-pid="${pid}" title="사진 삭제">${ask(`ph:${pid}`, "✕", "삭제?")}</button>` : ""}
   </div>`).join("")}</div>` : "";
 }
-const drop = (target, text) => `<label class="drop" data-drop="${target}">${CAMERA}<span>${text}</span><span style="font-size:.74rem">누르거나 사진을 끌어다 놓기 · 여러 장 가능</span>
-  <input type="file" accept="image/*" multiple data-up="${target}"></label>`;
+/* 컴퓨터: 누르거나 끌어다 놓기 / 휴대폰: 카메라로 바로 찍기 또는 앨범에서 고르기 */
+const drop = (target, text) => `<label class="drop only-mouse" data-drop="${target}">${CAMERA}<span>${text}</span><span style="font-size:.74rem">누르거나 사진을 끌어다 놓기 · 여러 장 가능</span>
+  <input type="file" accept="image/*" multiple data-up="${target}"></label>
+  <div class="pick-touch only-touch"><span class="pick-title">${text}</span>
+    <label class="btn primary">${CAMERA_SM} 카메라로 찍기<input type="file" accept="image/*" capture="environment" data-up="${target}"></label>
+    <label class="btn">앨범에서 고르기<input type="file" accept="image/*" multiple data-up="${target}"></label>
+  </div>`;
 
 /* target: "draft" 또는 "<기록 id>:<단계>" → 사진 id 목록 */
 function photoList(target) {

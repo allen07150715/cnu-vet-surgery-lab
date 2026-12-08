@@ -155,3 +155,10 @@ html:not(.shared-on) .shared-only { display: none; }
 .sync-login button { width: 100%; }
 .sync-login .errors { color: var(--red); font-size: .85rem; min-height: 1.2em; margin: 4px 0 10px; }
 @media print { .sync-badge, .sync-login { display: none !important; } }
+
+/* 휴대폰·태블릿(손가락 터치)에서만 보이는 것 / 마우스에서만 보이는 것 */
+.only-touch { display: none !important; }
+@media (pointer: coarse) {
+  .only-touch { display: flex !important; }
+  .only-mouse { display: none !important; }
+}
