@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카데바 실습 현황</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+<script src="assets/cadaver-common.js"></script>
+<style>
+  .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .filters .on-filter { background: var(--teal-soft); border-color: var(--teal); color: #1b6b61; }
+  .count { font-weight: 700; color: var(--navy); font-size: 1rem; }
+  .who-list .badge { margin: 2px 2px 2px 0; }
+  .proc-badges .badge { margin: 2px 2px 2px 0; }
+  tr.zero td { color: var(--muted); }
+  .nowrap { white-space: nowrap; }
+  .total { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 4px; }
+  .total div { font-size: .85rem; color: var(--muted); }
+  .total b { display: block; font-size: 1.5rem; color: var(--navy); }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>카데바 실습 현황</h1>
+      <p>카데바 실습 보고서에 적힌 술기를 모아 횟수를 셉니다. 보고서 하나에 술기가 여러 개면 술기마다 1회로 셉니다.</p>
+    </div>
+    <div class="toolbar no-print">
+      <a class="btn primary" href="checkout.html" title="보고서는 실습 물품 반출 기록에서 씁니다">보고서 작성하기 (실습 물품 반출)</a>
+      <button onclick="window.print()">인쇄</button>
+    </div>
+  </div>
+
+  <div class="card no-print" id="filters"></div>
+  <div class="card" id="summary"></div>
+  <div class="card" id="byProc"></div>
+  <div class="card" id="byPerson"></div>
+  <div class="card" id="reports"></div>
+  <p class="muted no-print">보고서는 작성한 브라우저에 저장됩니다. 다른 컴퓨터에서 쓴 보고서는 그 컴퓨터의 카데바 실습 보고서 화면(목록 옆)에서 '내보내기' 한 파일을 이 컴퓨터에서 '가져오기' 해야 여기에 함께 셉니다.</p>
+</main>
+
+<script>
+const NONE = "(술기 미입력)";
+const F = { who: "", proc: "", from: "", to: "" };   // 걸러 보기 조건 (페이지를 닫으면 초기화)
+
+const reports = () => (Store.get("cadaver", { reports: [] }).reports || []);
+const nameOf = (r) => (r.trainee || "").trim();
+const procsOf = (r) => { const l = procList(r.procedure); return l.length ? l : [NONE]; };
+
+/* 기간 조건만 적용한 보고서 (술기·사람 표는 이 범위에서 센다) */
+function inPeriod() {
+  return reports().filter((r) => (!F.from || (r.date || "") >= F.from) && (!F.to || (r.date || "") <= F.to));
+}
+/* 기간 + 작성자 + 술기 조건을 모두 적용한 보고서 */
+function filtered() {
+  return inPeriod().filter((r) => (!F.who || nameOf(r) === F.who) && (!F.proc || procsOf(r).includes(F.proc)))
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+}
+
+function renderFilters() {
+  const names = [...new Set([...rosterStudents().map((s) => s.name), ...reports().map(nameOf).filter(Boolean)])];
+  document.getElementById("filters").innerHTML = `<div class="filters">
+    <label>작성자 <select data-f="who"><option value="">전체</option>${names.map((n) => `<option ${n === F.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+    <label>실습일 <input type="date" value="${F.from}" data-f="from"> ~ <input type="date" value="${F.to}" data-f="to"></label>
+    ${F.proc ? `<span class="chip on" data-act="clearProc">술기: ${esc(F.proc)} ✕</span>` : ""}
+    ${F.who || F.proc || F.from || F.to ? `<button class="small" data-act="reset">조건 지우기</button>` : ""}
+  </div>`;
+}
+
+function renderSummary() {
+  const rs = inPeriod().filter((r) => !F.who || nameOf(r) === F.who);
+  const procCount = rs.reduce((n, r) => n + procList(r.procedure).length, 0);
+  const people = new Set(rs.map(nameOf).filter(Boolean)).size;
+  document.getElementById("summary").innerHTML = `
+    <h2>${F.who ? `${esc(F.who)}의 실습` : "전체 실습"}${F.from || F.to ? ` <span class="muted">(${F.from || "처음"} ~ ${F.to || "오늘"})</span>` : ""}</h2>
+    <div class="total">
+      <div><b>${rs.length}</b>보고서</div>
+      <div><b>${procCount}</b>술기 (합계)</div>
+      <div><b>${new Set(rs.flatMap((r) => procList(r.procedure))).size}</b>술기 종류</div>
+      ${F.who ? "" : `<div><b>${people}</b>실습한 사람</div>`}
+    </div>`;
+}
+
+function renderByProc() {
+  const rs = inPeriod().filter((r) => !F.who || nameOf(r) === F.who);
+  const m = new Map();   // 술기 → { n, who: Map(이름 → 횟수) }
+  rs.forEach((r) => procsOf(r).forEach((p) => {
+    if (!m.has(p)) m.set(p, { n: 0, who: new Map() });
+    const e = m.get(p); e.n++;
+    const w = nameOf(r) || "(작성자 미입력)";
+    e.who.set(w, (e.who.get(w) || 0) + 1);
+  }));
+  const rows = [...m.entries()].sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1].n - a[1].n || a[0].localeCompare(b[0]));
+  const max = Math.max(1, ...rows.map(([, e]) => e.n));
+  const notYet = PROCEDURES.filter((p) => !m.has(p));
+  document.getElementById("byProc").innerHTML = `
+    <h2>술기별 횟수</h2>
+    ${rows.length ? `<table>
+      <tr><th>술기</th><th style="width:60px">횟수</th><th style="width:90px"></th>${F.who ? "" : "<th>실습한 사람</th>"}</tr>
+      ${rows.map(([p, e]) => `<tr class="clickable ${F.proc === p ? "selected" : ""}" data-act="proc" data-v="${esc(p)}">
+        <td class="nowrap">${esc(p)}</td><td class="count">${e.n}</td><td>${bar(e.n / max)}</td>
+        ${F.who ? "" : `<td class="who-list">${[...e.who.entries()].sort((a, b) => b[1] - a[1]).map(([w, n]) => `<span class="badge">${esc(w)}${n > 1 ? ` ${n}` : ""}</span>`).join("")}</td>`}
+      </tr>`).join("")}
+    </table>
+    <p class="muted no-print">술기를 누르면 아래 보고서 모음에 그 술기 보고서만 보입니다.</p>` : `<p class="empty">아직 기록이 없습니다.</p>`}
+    ${notYet.length ? `<p class="muted">아직 기록이 없는 술기: ${notYet.map(esc).join(", ")}</p>` : ""}`;
+}
+
+function renderByPerson() {
+  const rs = inPeriod();
+  const roster = rosterStudents();
+  const extra = [...new Set(rs.map(nameOf).filter((n) => n && !roster.some((s) => s.name === n)))]
+    .map((name) => ({ name, group: "", year: "" }));
+  const people = [...roster, ...extra].map((s) => {
+    const mine = rs.filter((r) => nameOf(r) === s.name);
+    const procs = new Map();
+    mine.forEach((r) => procsOf(r).forEach((p) => procs.set(p, (procs.get(p) || 0) + 1)));
+    return { ...s, n: mine.length, procs };
+  }).filter((s) => !F.proc || s.procs.has(F.proc));
+  document.getElementById("byPerson").innerHTML = `
+    <h2>사람별 횟수${F.proc ? ` <span class="muted">(${esc(F.proc)})</span>` : ""}</h2>
+    ${people.length ? `<div style="overflow-x:auto"><table>
+      <tr><th>이름</th><th>소속</th><th>연차</th><th style="width:60px">보고서</th><th>술기</th></tr>
+      ${people.map((s) => `<tr class="clickable ${s.n ? "" : "zero"} ${F.who === s.name ? "selected" : ""}" data-act="who" data-v="${esc(s.name)}">
+        <td class="nowrap"><b>${esc(s.name)}</b></td><td class="nowrap">${esc(s.group) || "-"}</td><td class="nowrap">${s.year ? `${s.year}년차` : "-"}</td>
+        <td class="count">${s.n}</td>
+        <td class="proc-badges">${[...s.procs.entries()].sort((a, b) => b[1] - a[1]).map(([p, n]) => `<span class="badge ok">${esc(p)} ${n}</span>`).join("") || `<span class="muted">-</span>`}</td>
+      </tr>`).join("")}
+    </table></div>
+    <p class="muted no-print">이름을 누르면 그 사람 기록만 봅니다.</p>` : `<p class="empty">해당하는 사람이 없습니다.</p>`}`;
+}
+
+function renderReports() {
+  const rs = filtered();
+  document.getElementById("reports").innerHTML = `
+    <h2>보고서 모음 <span class="muted">(${rs.length}건)</span></h2>
+    ${rs.length ? `<div style="overflow-x:auto"><table>
+      <tr><th>실습일</th><th>작성자</th><th>술기</th><th>실습 부위</th><th>카데바 번호</th><th style="width:140px">작성 상태</th><th class="no-print"></th></tr>
+      ${rs.map((r) => { const n = doneCount(r); return `<tr>
+        <td class="nowrap">${esc(r.date) || "-"}</td><td class="nowrap">${esc(nameOf(r)) || "-"}</td>
+        <td>${procList(r.procedure).map((p) => `<span class="badge">${esc(p)}</span>`).join(" ") || "-"}</td>
+        <td>${esc(r.side) || "-"}</td><td>${esc(r.cadaverNo) || "-"}</td>
+        <td>${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span></td>
+        <td class="no-print"><a class="btn small" href="cadaver.html?view=${encodeURIComponent(r.id)}">보기</a></td></tr>`; }).join("")}
+    </table></div>` : `<p class="empty">조건에 맞는 보고서가 없습니다.</p>`}`;
+}
+
+function render() { renderFilters(); renderSummary(); renderByProc(); renderByPerson(); renderReports(); }
+
+document.addEventListener("change", (e) => {
+  const k = e.target.dataset?.f;
+  if (!k) return;
+  F[k] = e.target.value;
+  scheduleRender(() => keepFocus(render));
+});
+bindActions({
+  proc(d) { F.proc = F.proc === d.v ? "" : d.v; render(); },
+  who(d) { F.who = F.who === d.v ? "" : d.v; render(); },
+  clearProc() { F.proc = ""; render(); },
+  reset() { F.who = F.proc = F.from = F.to = ""; render(); },
+});
+/* 다른 탭에서 보고서를 고치면 바로 반영한다 */
+addEventListener("storage", (e) => { if (e.key === "lab:cadaver") render(); });
+document.addEventListener("DOMContentLoaded", render);
+</script>
+</body>
+</html>

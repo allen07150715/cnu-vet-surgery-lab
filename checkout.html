@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실습 물품 반출</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+<script src="assets/cadaver-common.js"></script>
+<script src="assets/photos.js"></script>
+<style>
+  .flow { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+  .flow div { flex: 1 1 200px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: .86rem; }
+  .flow b { display: block; color: var(--navy); }
+  .flow .n { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; background: var(--navy); color: #fff; align-items: center; justify-content: center; font-size: .75rem; margin-right: 6px; }
+
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 92px;
+    border: 2px dashed #c9d2dc; border-radius: 8px; color: var(--muted); font-size: .82rem; text-align: center; cursor: pointer; padding: 8px; background: #fafbfc; }
+  .drop:hover, .drop.over { border-color: var(--teal); color: #1b6b61; background: var(--teal-soft); }
+  .drop input { display: none; }
+  .drop svg { opacity: .7; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .thumb { position: relative; width: 84px; height: 84px; border-radius: 6px; overflow: hidden; background: #eceff3; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
+  .thumb .del { position: absolute; top: 2px; right: 2px; border: none; background: rgba(0,0,0,.55); color: #fff; border-radius: 4px; padding: 0 5px; font-size: .75rem; cursor: pointer; }
+  .thumb .del.armed { background: var(--red); }
+
+  .day { margin: 22px 0 8px; display: flex; align-items: center; gap: 8px; }
+  .day h3 { margin: 0; }
+  .entry { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 14px; }
+  .entry .time { font-size: 1.35rem; font-weight: 700; color: var(--navy); line-height: 1.1; }
+  .entry .time small { display: block; font-size: .72rem; font-weight: 400; color: var(--muted); margin-top: 4px; }
+  .entry-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+  .entry-head .who { font-weight: 700; font-size: 1.02rem; }
+  .meta { color: var(--muted); font-size: .86rem; margin-top: 2px; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .steps3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+  @media (max-width: 760px) { .steps3 { grid-template-columns: 1fr; } .entry { grid-template-columns: 1fr; } }
+  .step-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .step-box.done { border-color: #9fd4cb; background: #f6fbfa; }
+  .step-box.wait { border-color: #efcf96; background: #fffaf0; }
+  .step-box h4 { margin: 0 0 6px; font-size: .88rem; display: flex; justify-content: space-between; gap: 6px; }
+  .step-box h4 span { font-weight: 400; color: var(--muted); font-size: .78rem; }
+  .step-box .rep-go { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 92px; text-align: center; font-size: .82rem; color: var(--muted); }
+  .step-box .rep-bar { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: .82rem; color: var(--muted); }
+  .step-box .rep-bar .bar { flex: 1; }
+  .step-box input[type=datetime-local] { width: 100%; font-size: .8rem; padding: 4px 6px; margin-top: 4px; }
+
+  .grid-3 > div.field { font-size: .85rem; color: var(--muted); margin-bottom: 10px; }
+  .out-now { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .req { color: var(--red); }
+  .errors { color: var(--red); font-size: .86rem; margin: 8px 0 0; }
+  input[type=datetime-local] { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: #fff; }
+
+  .lightbox { position: fixed; inset: 0; background: rgba(10, 20, 30, .85); display: flex; align-items: center; justify-content: center; z-index: 50; cursor: zoom-out; }
+  .lightbox img { max-width: 94vw; max-height: 90vh; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>실습 물품 반출</h1>
+      <p>카데바 실습 때 반출하는 카데바와 기구를 시간대별로 기록하고, 이어서 카데바 실습 보고서를 씁니다.</p>
+    </div>
+    <div class="toolbar no-print">
+      <button data-act="export">내보내기</button>
+      <button data-act="import">가져오기</button>
+    </div>
+  </div>
+
+  <div class="flow">
+    <div><span class="n">1</span><b style="display:inline">카데바 반출 등록</b><br>언제, 누가, 어디서, 무슨 실습을 할지 적고 카데바 반출 사진을 올립니다.</div>
+    <div><span class="n">2</span><b style="display:inline">기구 반출 사진</b><br>기구를 반출한 다음, 아래 목록의 내 기록에 기구 사진을 올립니다.</div>
+    <div><span class="n">3</span><b style="display:inline">카데바 보고서 작성</b><br>실습이 끝나면 내 기록의 '보고서 쓰기'를 누릅니다. 실습자·날짜·카데바 번호·술기·기구 사진이 미리 채워집니다.</div>
+  </div>
+
+  <div class="notice no-print">
+    지금은 기록과 사진이 <b>이 브라우저에만</b> 저장됩니다. 연구실 사람들이 각자 휴대폰·컴퓨터에서 올린 기록을 한곳에서 보려면 공유 저장소를 연결해야 합니다.
+    그 전까지는 '내보내기'한 파일을 다른 컴퓨터에서 '가져오기'해서 옮길 수 있습니다.
+  </div>
+
+  <div class="card" id="nowCard"></div>
+  <div class="card no-print" id="formCard"></div>
+  <div class="card no-print" id="filterCard"></div>
+  <div id="timeline"></div>
+</main>
+<div id="lightbox"></div>
+
+<script>
+const STEPS = [
+  { k: "cadaver", label: "① 카데바 반출", hint: "카데바 반출 사진" },
+  { k: "inst", label: "② 기구 반출", hint: "기구를 반출한 뒤 사진을 올려 주세요" },
+];
+const REPORT_LABEL = "③ 카데바 보고서 작성";
+const SIDES = ["좌", "우", "양측"];
+const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const CAMERA = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
+
+/* 현재 시각을 datetime-local 형식(YYYY-MM-DDTHH:MM, 이 컴퓨터 시간)으로 */
+const localDT = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const newDraft = (who = "") => ({ who, with: "", when: localDT(), place: "", cadaverNo: "", side: "", procedure: "", memo: "", ph: [] });
+
+let S = Store.get("checkout", { entries: [], draft: null, range: "all", who: "", status: "" });
+S.draft ||= newDraft();
+if (S.status === "out") S.status = "report";   // 예전 '반출 중' 필터
+/* 사진도 장소도 아직 안 넣은 등록 칸이면 실습 일시를 지금 시각으로 맞춘다 */
+if (!S.draft.ph.length && !S.draft.place) S.draft.when = localDT();
+const UI = { editing: null, armed: null, errors: [], box: null };
+const PH = {};   // 사진 id → 사진 (화면에 보여줄 때 쓰는 임시 보관)
+
+const save = () => { Store.set("checkout", S); keepFocus(render); loadPhotos(); };
+const entry = (id) => S.entries.find((e) => e.id === id);
+const stepOf = (e, k) => e.steps[k] || (e.steps[k] = { at: "", ph: [] });
+/* 이 기록으로 쓴 카데바 실습 보고서 (지웠으면 없음) */
+const reportOf = (e) => e.reportId && (Store.get("cadaver", { reports: [] }).reports || []).find((r) => r.id === e.reportId);
+function status(e) {
+  const r = reportOf(e);
+  if (r && doneCount(r) >= SECTIONS.length) return { key: "done", label: "보고서 완료", cls: "ok" };
+  if (r) return { key: "report", label: `보고서 작성 중 ${doneCount(r)}/${SECTIONS.length}`, cls: "" };
+  if (!stepOf(e, "inst").ph.length) return { key: "wait", label: "기구 사진 대기", cls: "warn" };
+  return { key: "report", label: "보고서 작성 전", cls: "warn" };
+}
+/* 기록에 붙은 사진 전부 (예전 기록의 반납 사진도 포함) */
+const allPhotos = (e) => Object.values(e.steps || {}).flatMap((st) => st.ph || []);
+
+function armed(key) {
+  if (UI.armed === key) { UI.armed = null; return true; }
+  UI.armed = key;
+  clearTimeout(UI.armT);
+  UI.armT = setTimeout(() => { UI.armed = null; keepFocus(render); }, 4000);
+  keepFocus(render);
+  return false;
+}
+const ask = (key, normal, sure) => (UI.armed === key ? sure : normal);
+
+/* ---------- 사진 ---------- */
+function thumbs(list, target, editable) {
+  return list.length ? `<div class="thumbs">${list.map((pid) => `<div class="thumb">
+    <img src="${PH[pid] || ""}" alt="" data-act="zoom" data-pid="${pid}">
+    ${editable ? `<button class="del ${UI.armed === `ph:${pid}` ? "armed" : ""}" data-act="delPhoto" data-t="${target}" data-pid="${pid}" title="사진 삭제">${ask(`ph:${pid}`, "✕", "삭제?")}</button>` : ""}
+  </div>`).join("")}</div>` : "";
+}
+const drop = (target, text) => `<label class="drop" data-drop="${target}">${CAMERA}<span>${text}</span><span style="font-size:.74rem">누르거나 사진을 끌어다 놓기 · 여러 장 가능</span>
+  <input type="file" accept="image/*" multiple data-up="${target}"></label>`;
+
+/* target: "draft" 또는 "<기록 id>:<단계>" → 사진 id 목록 */
+function photoList(target) {
+  if (target === "draft") return S.draft.ph;
+  const [id, k] = target.split(":");
+  return stepOf(entry(id), k).ph;
+}
+async function addPhotos(target, files) {
+  const imgs = [...files].filter((f) => f.type.startsWith("image/"));
+  if (!imgs.length) return alert("사진 파일(JPG, PNG)만 올릴 수 있습니다.");
+  let failed = 0;
+  for (const f of imgs) {
+    try {
+      const data = await compressImage(f);
+      const pid = uid();
+      await PhotoDB.set(`co:${pid}`, data);
+      PH[pid] = data;
+      photoList(target).push(pid);
+      if (target !== "draft") {
+        const [id, k] = target.split(":");
+        const st = stepOf(entry(id), k);
+        if (!st.at) st.at = localDT();
+      }
+    } catch (e) { failed++; }
+  }
+  if (failed) alert(`${failed}장을 읽지 못했습니다. 아이폰 HEIC 사진이면 JPG로 바꿔서 올려 주세요.`);
+  UI.errors = [];
+  save();
+}
+async function loadPhotos() {
+  const want = [...S.draft.ph, ...S.entries.flatMap(allPhotos)].filter((p) => !(p in PH));
+  if (!want.length) return;
+  for (const pid of want) PH[pid] = await PhotoDB.get(`co:${pid}`);
+  keepFocus(render);
+}
+
+/* ---------- 그리기 ---------- */
+function fields(base, x) {
+  return `<div class="grid-3">
+    <label class="field">실습 일시 <span class="req">*</span> <button class="link small" data-act="nowTime" data-b="${base}" style="padding:0 4px">지금</button><input type="datetime-local" value="${esc(x.when)}" data-bind="${base}.when"></label>
+    <label class="field">실습자 (누가) <span class="req">*</span>${memberInput(`${base}.who`, x.who, "이름")}</label>
+    <label class="field">함께하는 사람<input type="text" value="${esc(x.with)}" placeholder="예: 김영진, 백현이" data-bind="${base}.with"></label>
+    <label class="field">실습 장소 (어디) <span class="req">*</span><input type="text" list="placeList" value="${esc(x.place)}" placeholder="예: 해부학 실습실" data-bind="${base}.place"></label>
+    <label class="field">카데바 번호<input type="text" value="${esc(x.cadaverNo)}" placeholder="예: C-2026-014" data-bind="${base}.cadaverNo"></label>
+    <div class="field">실습 부위<div class="chips" style="margin-top:4px">${SIDES.map((s) => `<span class="chip ${x.side === s ? "on" : ""}" data-act="side" data-b="${base}" data-v="${s}">${s}</span>`).join("")}</div></div>
+  </div>
+  <label class="field">실습 술기 (여러 개 가능)<input type="text" value="${esc(x.procedure)}" placeholder="직접 입력하거나 아래에서 선택" data-bind="${base}.procedure"></label>
+  <div class="chips" style="margin:-4px 0 10px">${PROCEDURES.map((p) => { const on = procList(x.procedure).includes(p);
+    return `<span class="chip ${on ? "on" : ""}" style="font-size:.78rem;padding:3px 10px" data-act="proc" data-b="${base}" data-v="${esc(p)}">${p}</span>`; }).join("")}</div>
+  <label class="field">메모<input type="text" value="${esc(x.memo)}" placeholder="예: 기구 세트 2개 반출 예정" data-bind="${base}.memo"></label>`;
+}
+
+function renderNow() {
+  const out = S.entries.filter((e) => status(e).key !== "done").sort((a, b) => a.when.localeCompare(b.when));
+  document.getElementById("nowCard").innerHTML = `<div class="row-between">
+      <h3 style="margin:0">진행 중인 실습 <span class="muted">(${out.length}건)</span></h3>
+      ${out.some((e) => status(e).key === "wait") ? `<span class="badge warn">기구 사진을 안 올린 기록 ${out.filter((e) => status(e).key === "wait").length}건</span>` : ""}
+    </div>
+    ${out.length ? `<div class="out-now">${out.map((e) => `<a class="btn small" href="#e-${e.id}">${esc(e.who)} · ${fmtDay(e.when)} ${fmtTime(e.when)} · ${esc(e.place)} <span class="badge ${status(e).cls}">${status(e).label}</span></a>`).join("")}</div>`
+      : `<p class="muted" style="margin:6px 0 0">진행 중인 실습이 없습니다. 보고서까지 다 쓰면 여기서 빠집니다.</p>`}`;
+}
+
+function renderForm() {
+  const d = S.draft;
+  document.getElementById("formCard").innerHTML = `
+    <h2>① 카데바 반출 등록</h2>
+    ${fields("draft", d)}
+    <span class="field-label muted" style="font-size:.85rem">카데바 반출 사진 <span class="req">*</span></span>
+    ${thumbs(d.ph, "draft", true)}
+    ${drop("draft", "카데바 반출 사진 올리기")}
+    ${UI.errors.length ? `<p class="errors">${UI.errors.map(esc).join(" · ")}</p>` : ""}
+    <div class="toolbar" style="margin-top:12px">
+      <button class="primary" data-act="register">반출 등록</button>
+      <button class="link" data-act="resetDraft">${ask("reset", "입력 지우기", "한 번 더 누르면 지웁니다")}</button>
+    </div>
+    <datalist id="placeList">${[...new Set(S.entries.map((e) => e.place).filter(Boolean))].map((p) => `<option value="${esc(p)}">`).join("")}</datalist>`;
+}
+
+function inRange(e) {
+  const d = (e.when || "").slice(0, 10), t = today();
+  if (S.range === "today") return d === t;
+  if (S.range === "week") {
+    const now = new Date(t), mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    const iso = (x) => localDT(x).slice(0, 10);
+    return d >= iso(mon) && d <= iso(sun);
+  }
+  return true;
+}
+const shown = () => S.entries.filter((e) => inRange(e) && (!S.who || e.who === S.who) && (!S.status || status(e).key === S.status));
+
+function renderFilter() {
+  const chip = (field, v, label) => `<span class="chip ${S[field] === v ? "on" : ""}" data-act="filter" data-f="${field}" data-v="${v}">${label}</span>`;
+  const names = [...new Set(S.entries.map((e) => e.who).filter(Boolean))].sort();
+  document.getElementById("filterCard").innerHTML = `<div class="row-between">
+    <div class="toolbar">
+      <div class="chips">${chip("range", "today", "오늘")}${chip("range", "week", "이번 주")}${chip("range", "all", "전체")}</div>
+      <div class="chips">${chip("status", "", "모든 상태")}${chip("status", "wait", "기구 사진 대기")}${chip("status", "report", "보고서 작성 전·중")}${chip("status", "done", "보고서 완료")}</div>
+    </div>
+    <select id="whoSel"><option value="">모든 실습자</option>${names.map((n) => `<option ${n === S.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+  </div>`;
+}
+
+const fmtTime = (w) => (w || "").slice(11, 16) || "--:--";
+function fmtDay(w) {
+  const d = new Date((w || "").slice(0, 10) + "T00:00");
+  return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()}`;
+}
+function dayTitle(dstr) {
+  const d = new Date(dstr + "T00:00");
+  if (isNaN(d)) return "날짜 없음";
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`;
+}
+
+function stepBox(e, s) {
+  const st = stepOf(e, s.k), done = st.ph.length > 0, editing = UI.editing === e.id;
+  const cls = done ? "done" : s.k === "inst" ? "wait" : "";
+  return `<div class="step-box ${cls}">
+    <h4>${s.label} <span>${done ? `✓ ${fmtTime(st.at)}` : "아직"}</span></h4>
+    ${thumbs(st.ph, `${e.id}:${s.k}`, editing || s.k !== "cadaver")}
+    ${s.k !== "cadaver" || editing ? drop(`${e.id}:${s.k}`, done ? "사진 더 올리기" : s.hint) : ""}
+    ${editing && done ? `<label class="field" style="margin:6px 0 0">시각<input type="datetime-local" value="${esc(st.at)}" data-bind="entries.${e.id}.steps.${s.k}.at"></label>` : ""}
+  </div>`;
+}
+
+/* ③ 보고서 칸: 기구 사진을 올리면 쓸 차례가 되고, 쓴 만큼 진행률이 보인다 */
+function reportBox(e) {
+  const r = reportOf(e), ready = stepOf(e, "inst").ph.length > 0;
+  if (!r) return `<div class="step-box ${ready ? "wait" : ""}">
+    <h4>${REPORT_LABEL} <span>아직</span></h4>
+    <div class="rep-go">
+      <a class="btn ${ready ? "primary" : ""}" href="cadaver.html?from=${e.id}">보고서 쓰기 →</a>
+      <span>${ready ? "실습이 끝나면 눌러서 쓰세요" : "기구 사진을 올린 뒤 쓰면 사진이 함께 들어갑니다"}</span>
+    </div>
+  </div>`;
+  const n = doneCount(r), full = n >= SECTIONS.length;
+  return `<div class="step-box ${full ? "done" : "wait"}">
+    <h4>${REPORT_LABEL} <span>${full ? "✓ 완료" : "작성 중"}</span></h4>
+    <div class="rep-bar">${bar(n / SECTIONS.length, !full)}<span>${n} / ${SECTIONS.length}</span></div>
+    <div class="toolbar">
+      ${full ? "" : `<a class="btn small primary" href="cadaver.html?from=${e.id}">이어서 쓰기</a>`}
+      <a class="btn small" href="cadaver.html?view=${encodeURIComponent(r.id)}">보고서 보기</a>
+      ${full ? `<a class="btn small" href="cadaver.html?from=${e.id}">고치기</a>` : ""}
+    </div>
+  </div>`;
+}
+
+function entryCard(e) {
+  const st = status(e), editing = UI.editing === e.id;
+  return `<div class="card entry" id="e-${e.id}">
+    <div class="time">${fmtTime(e.when)}<small>${fmtDay(e.when)}</small></div>
+    <div>
+      <div class="entry-head">
+        <div>
+          <span class="who">${esc(e.who)}</span>${e.with ? ` <span class="muted">외 ${esc(e.with)}</span>` : ""}
+          <span class="badge ${st.cls}" style="margin-left:6px">${st.label}</span>
+          <div class="meta">장소 <b>${esc(e.place) || "-"}</b>${e.cadaverNo ? ` · 카데바 <b>${esc(e.cadaverNo)}</b>` : ""}${e.side ? ` · ${esc(e.side)}` : ""}${e.procedure ? ` · 술기 <b>${esc(e.procedure)}</b>` : ""}</div>
+          ${e.memo ? `<div class="meta">${esc(e.memo)}</div>` : ""}
+        </div>
+        <div class="toolbar no-print">
+          <button class="small ${editing ? "primary" : ""}" data-act="edit" data-id="${e.id}">${editing ? "수정 끝" : "수정"}</button>
+          <button class="small link" data-act="delEntry" data-id="${e.id}">${ask(`e:${e.id}`, "삭제", "한 번 더 누르면 삭제")}</button>
+        </div>
+      </div>
+      ${editing ? `<div style="margin-top:12px">${fields(`entries.${e.id}`, e)}</div>` : ""}
+      <div class="steps3">${STEPS.map((s) => stepBox(e, s)).join("")}${reportBox(e)}</div>
+    </div>
+  </div>`;
+}
+
+function renderTimeline() {
+  const list = shown().sort((a, b) => b.when.slice(0, 10).localeCompare(a.when.slice(0, 10)) || a.when.localeCompare(b.when));
+  const days = [...new Set(list.map((e) => e.when.slice(0, 10)))];
+  document.getElementById("timeline").innerHTML = list.length ? days.map((d) => `
+    <div class="day"><h3>${dayTitle(d)}</h3>${d === today() ? `<span class="badge ok">오늘</span>` : ""}<span class="muted">${list.filter((e) => e.when.startsWith(d)).length}건</span></div>
+    ${list.filter((e) => e.when.startsWith(d)).map(entryCard).join("")}`).join("")
+    : `<div class="card empty">${S.entries.length ? "조건에 맞는 기록이 없습니다." : "아직 반출 기록이 없습니다. 위에서 첫 반출을 등록하세요."}</div>`;
+}
+
+function renderBox() {
+  document.getElementById("lightbox").innerHTML = UI.box ? `<div class="lightbox" data-act="closeBox"><img src="${PH[UI.box] || ""}" alt=""></div>` : "";
+}
+
+function render() { renderNow(); renderForm(); renderFilter(); renderTimeline(); renderBox(); }
+
+/* ---------- 동작 ---------- */
+bindInputs(() => S, (el) => {
+  /* 명단에 있는 실습자를 고르면 다음 등록 때도 이름을 그대로 둔다 */
+  save();
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "whoSel") { S.who = e.target.value; save(); }
+  const t = e.target.dataset?.up;
+  if (t) { addPhotos(t, e.target.files); e.target.value = ""; }
+});
+document.addEventListener("dragover", (e) => { const d = e.target.closest?.(".drop"); if (d) { e.preventDefault(); d.classList.add("over"); } });
+document.addEventListener("dragleave", (e) => e.target.closest?.(".drop")?.classList.remove("over"));
+document.addEventListener("drop", (e) => {
+  const d = e.target.closest?.(".drop");
+  if (!d) return;
+  e.preventDefault(); d.classList.remove("over");
+  addPhotos(d.dataset.drop, e.dataTransfer.files);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && UI.box) { UI.box = null; renderBox(); } });
+
+bindActions({
+  nowTime(d) { resolvePath(S, `${d.b}.when`)[0].when = localDT(); save(); },
+  side(d) { const [o] = resolvePath(S, `${d.b}.side`); o.side = o.side === d.v ? "" : d.v; save(); },
+  proc(d) {
+    const [o] = resolvePath(S, `${d.b}.procedure`), list = procList(o.procedure);
+    o.procedure = (list.includes(d.v) ? list.filter((x) => x !== d.v) : [...list, d.v]).join(", "); save();
+  },
+  register() {
+    const d = S.draft, miss = [];
+    if (!d.when) miss.push("실습 일시를 적어 주세요");
+    if (!d.who.trim()) miss.push("실습자를 적어 주세요");
+    if (!d.place.trim()) miss.push("실습 장소를 적어 주세요");
+    if (!d.ph.length) miss.push("카데바 반출 사진을 올려 주세요");
+    UI.errors = miss;
+    if (miss.length) { keepFocus(render); return; }
+    const e = { id: uid(), who: d.who.trim(), with: d.with, when: d.when, place: d.place.trim(), cadaverNo: d.cadaverNo,
+      side: d.side, procedure: d.procedure, memo: d.memo, created: localDT(), reportId: "",
+      steps: { cadaver: { at: localDT(), ph: d.ph }, inst: { at: "", ph: [] } } };
+    S.entries.push(e);
+    S.draft = newDraft(e.who);
+    if (S.range === "today" && !e.when.startsWith(today())) S.range = "all";
+    save();
+    document.getElementById(`e-${e.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  },
+  resetDraft() {
+    if (!armed("reset")) return;
+    S.draft.ph.forEach((pid) => PhotoDB.set(`co:${pid}`, null));
+    S.draft = newDraft(); UI.errors = []; save();
+  },
+  filter(d) { S[d.f] = d.v; save(); },
+  edit(d) { UI.editing = UI.editing === d.id ? null : d.id; keepFocus(render); },
+  async delEntry(d) {
+    if (!armed(`e:${d.id}`)) return;
+    const e = entry(d.id);
+    for (const pid of allPhotos(e)) await PhotoDB.set(`co:${pid}`, null);
+    S.entries = S.entries.filter((x) => x.id !== d.id);
+    save();
+  },
+  delPhoto(d) {
+    if (!armed(`ph:${d.pid}`)) return;
+    const list = photoList(d.t);
+    list.splice(list.indexOf(d.pid), 1);
+    PhotoDB.set(`co:${d.pid}`, null);
+    if (d.t !== "draft" && !list.length) { const [id, k] = d.t.split(":"); stepOf(entry(id), k).at = ""; }
+    save();
+  },
+  zoom(d) { UI.box = d.pid; renderBox(); },
+  closeBox() { UI.box = null; renderBox(); },
+  async export() {
+    const photos = {};
+    for (const pid of [...S.draft.ph, ...S.entries.flatMap(allPhotos)]) photos[pid] = await PhotoDB.get(`co:${pid}`);
+    downloadJSON(`실습물품반출_${today()}.json`, { ...S, photos });
+  },
+  import() {
+    importJSON(async (data) => {
+      if (!data.entries) return alert("실습 물품 반출 페이지에서 내보낸 파일이 아닙니다.");
+      const ids = new Set(S.entries.map((e) => e.id));
+      const add = data.entries.filter((e) => !ids.has(e.id));
+      for (const [pid, p] of Object.entries(data.photos || {})) if (p) await PhotoDB.set(`co:${pid}`, p);
+      S.entries.push(...add);
+      alert(`기록 ${add.length}건을 더했습니다. (이미 있던 기록 ${data.entries.length - add.length}건은 그대로 둠)`);
+      save();
+    });
+  },
+});
+
+/* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 */
+addEventListener("storage", (e) => {
+  if (e.key === "lab:checkout" && e.newValue) { S = JSON.parse(e.newValue); S.draft ||= newDraft(); keepFocus(render); loadPhotos(); }
+  if (e.key === "lab:cadaver") keepFocus(render);   // 보고서를 쓰면 진행률을 바로 고친다
+});
+/* 보고서를 쓰고 '뒤로'로 돌아오면 진행률을 다시 그린다 */
+addEventListener("pageshow", (e) => { if (e.persisted) { S = Store.get("checkout", S); S.draft ||= newDraft(); keepFocus(render); } });
+document.addEventListener("DOMContentLoaded", () => { render(); loadPhotos(); });
+</script>
+</body>
+</html>

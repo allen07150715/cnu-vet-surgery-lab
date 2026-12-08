@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>졸업요건 현황</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+<style>
+  .stage-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 6px; }
+  .stage-group .g-label { font-size: .8rem; font-weight: 600; color: var(--navy); }
+  .stage-group .stepper { margin-top: 0; }
+  @media (max-width: 760px) { .stage-group { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>졸업요건 현황</h1>
+      <p>학생별 학회 발표, 학위논문 연구, 케이스 논문 진행 단계를 한눈에 봅니다.</p>
+    </div>
+    <div class="toolbar no-print">
+      <button class="primary" data-act="addStudent">+ 학생 추가</button>
+      <button data-act="export">내보내기</button>
+      <button data-act="import">가져오기</button>
+      <button data-act="print">인쇄</button>
+    </div>
+  </div>
+
+  <div class="notice no-print">
+    입력한 내용은 지금 쓰는 브라우저에만 저장됩니다. 다른 컴퓨터와 나누려면 <b>내보내기</b>로 파일을 저장한 뒤 <b>가져오기</b>로 불러오세요.
+    졸업 기준이 바뀌면 아래 <b>요건 설정</b>에서 고칠 수 있습니다.
+  </div>
+
+  <details class="card no-print">
+    <summary><b>요건 설정</b> <span class="muted">· 과정별 필요 건수와 기타 요건 항목</span></summary>
+    <div id="settings" style="margin-top:14px"></div>
+  </details>
+
+  <div class="card">
+    <h2>전체 현황</h2>
+    <div id="overview"></div>
+  </div>
+
+  <div id="detail"></div>
+</main>
+
+<script>
+/* 논문 작성 단계: 학위논문 연구와 케이스 논문이 함께 쓴다 */
+const WRITE_STAGES = ["Draft 초안 작성 중", "최종 Submission 준비 중", "Revision 1차 중", "투고 완료"];
+const WRITE_DONE = WRITE_STAGES.length - 1;
+/* 학위논문 연구: 연구 → 논문 작성 → 학위 심사 순서로 이어진 한 줄의 단계 */
+const THESIS_GROUPS = [
+  { label: "연구", stages: ["주제 확정", "실험 계획 완료", "IACUC 승인", "예비실험 예정", "예비실험 완료", "본실험 진행 중", "실험 완료", "데이터 분석"] },
+  { label: "논문 작성", stages: WRITE_STAGES },
+  { label: "학위 심사", stages: ["학위논문 심사", "최종 제출"] },
+];
+const THESIS_STAGES = THESIS_GROUPS.flatMap((g) => g.stages);
+const THESIS_WRITE_DONE = THESIS_STAGES.indexOf("투고 완료");
+const DEGREES = ["미정", "석사", "박사", "석박사통합"];
+const FIRST_AUTHOR = ["제1저자", "공동 제1저자"];
+
+const DEFAULT = {
+  settings: {
+    version: 8,
+    firstAuthorOnly: false,
+    presTypes: [{ id: "conf", label: "학회 발표·포스터" }],
+    needs: {
+      "미정": { pres: { conf: 0 }, papers: 0, confirmed: false },
+      "석사": { pres: { conf: 1 }, papers: 0, confirmed: true },
+      "박사": { pres: { conf: 1 }, papers: 2, confirmed: true },
+      "석박사통합": { pres: { conf: 1 }, papers: 2, confirmed: true },
+    },
+    checks: [
+      { id: "c1", label: "연구윤리 교육 이수" },
+      { id: "c3", label: "학점 이수 완료" },
+      { id: "c4", label: "외국어 시험 통과" },
+      { id: "c5", label: "논문자격시험 통과" },
+    ],
+  },
+  students: rosterStudents().map((r) => newStudent(r)),
+  selected: null,
+  filter: "",
+};
+
+/* 케이스 논문 한 편 (stage -1 = 시작 전) */
+const newPaper = () => ({ id: uid(), title: "", journal: "", role: "제1저자", stage: -1, sci: false });
+function newStudent(r = {}) {
+  return { id: uid(), name: r.name || "", group: r.group || "", year: r.year || 1, advisor: r.advisor || "",
+    degree: r.degree || "미정", entry: "", presentations: [], papers: [],
+    thesis: { title: "", stage: -1, journal: "", sci: false }, checks: {}, memo: "" };
+}
+
+let S = Store.get("grad", DEFAULT);
+/* 예전 버전으로 저장돼 있으면 국내·국제 구분을 '학회 발표·포스터' 하나로 합친다 */
+if ((S.settings.version || 0) < 3) {
+  const keepConfirmed = S.settings.version === 2;
+  const old = S.settings.needs;
+  S.settings.needs = structuredClone(DEFAULT.settings.needs);
+  if (keepConfirmed) DEGREES.forEach((d) => {
+    if (!old[d] || !old[d].confirmed) return;
+    const n = S.settings.needs[d];
+    n.pres.conf = Object.values(old[d].pres || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+    n.papers = old[d].papers; n.confirmed = true;
+  });
+  S.settings.presTypes = structuredClone(DEFAULT.settings.presTypes);
+  S.students.forEach((st) => st.presentations.forEach((p) => (p.type = "conf")));
+  S.settings.version = 3;
+}
+/* 박사·석박사통합 기준(SCI급 논문 2편)을 넣는다 */
+if (S.settings.version < 4) {
+  ["박사", "석박사통합"].forEach((d) => Object.assign(S.settings.needs[d], DEFAULT.settings.needs[d]));
+  S.settings.firstAuthorOnly = false;
+  S.settings.version = 4;
+}
+/* 박사·석박사통합도 학회 발표·포스터 1건 */
+if (S.settings.version < 5) {
+  ["박사", "석박사통합"].forEach((d) => (S.settings.needs[d].pres.conf = 1));
+  S.settings.version = 5;
+}
+/* 기타 요건 항목 확정 */
+if (S.settings.version < 6) {
+  S.settings.checks = structuredClone(DEFAULT.settings.checks);
+  S.settings.version = 6;
+}
+/* 카데바 실습은 졸업요건에서 뺀다 (카데바 실습 현황 페이지에서 따로 본다) */
+if (S.settings.version < 7) {
+  Object.values(S.settings.needs).forEach((n) => delete n.cadaver);
+  S.settings.version = 7;
+}
+/* 논문을 '학위논문 연구'와 '케이스 논문'으로 나누고, 작성 단계를 Draft → Submission 준비 → Revision 1차 → 투고 완료로 바꾼다 */
+if (S.settings.version < 8) {
+  const OLD_THESIS = ["주제 확정", "실험 계획 완료", "IACUC 승인", "예비실험 예정", "예비실험 완료",
+    "본실험 진행 중", "실험 완료", "데이터 분석", "논문 작성", "학위논문 심사", "최종 제출"];
+  const OLD_PAPER_TO_NEW = [0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3];   // 예전 11단계 → 새 4단계
+  S.students.forEach((st) => {
+    const old = OLD_THESIS[st.thesis.stage];
+    st.thesis.stage = old === "논문 작성" ? THESIS_STAGES.indexOf(WRITE_STAGES[0]) : old ? THESIS_STAGES.indexOf(old) : -1;
+    st.thesis.journal ??= ""; st.thesis.sci ??= false;
+    st.papers.forEach((p) => (p.stage = OLD_PAPER_TO_NEW[p.stage] ?? 0));
+  });
+  S.settings.version = 8;
+}
+/* 예전에 '미정'으로 저장된 학생은 명단의 과정으로 채운다 */
+rosterStudents().forEach((r) => {
+  const st = S.students.find((s) => s.name === r.name);
+  if (st && st.degree === "미정") st.degree = r.degree;
+});
+const save = () => { Store.set("grad", S); keepFocus(render); };
+const student = (id) => S.students.find((s) => s.id === id);
+
+function stats(st) {
+  const need = S.settings.needs[st.degree] || { pres: {}, papers: 0 };
+  const pres = S.settings.presTypes.map((t) => ({
+    ...t, have: st.presentations.filter((p) => p.type === t.id).length, need: need.pres[t.id] || 0,
+  }));
+  /* SCI급 논문: '투고 완료'까지 간 케이스 논문 + 학위논문 연구 논문 중 SCI급에 체크한 것 */
+  const papersDone = st.papers.filter((p) => p.stage >= WRITE_DONE && p.sci &&
+    (!S.settings.firstAuthorOnly || FIRST_AUTHOR.includes(p.role))).length
+    + (st.thesis.sci && st.thesis.stage >= THESIS_WRITE_DONE ? 1 : 0);
+  const checksDone = S.settings.checks.filter((c) => st.checks[c.id]).length;
+  const parts = [];
+  pres.forEach((p) => p.need > 0 && parts.push(Math.min(p.have / p.need, 1)));
+  if (need.papers > 0) parts.push(Math.min(papersDone / need.papers, 1));
+  parts.push((st.thesis.stage + 1) / THESIS_STAGES.length);
+  if (S.settings.checks.length) parts.push(checksDone / S.settings.checks.length);
+  const overall = parts.reduce((a, b) => a + b, 0) / parts.length;
+  return { need, pres, papersDone, checksDone, overall };
+}
+
+const frac = (have, need) => need > 0
+  ? `<span class="badge ${have >= need ? "ok" : "warn"}">${have} / ${need}</span>`
+  : `<span class="badge">${have}건</span>`;
+
+/* ---------- 요건 설정 ---------- */
+function renderSettings() {
+  const t = S.settings;
+  document.getElementById("settings").innerHTML = `
+    <h3>과정별 필요 건수</h3>
+    <table>
+      <tr><th>과정</th>${t.presTypes.map((p) => `<th>${esc(p.label)}</th>`).join("")}
+        <th>SCI급 논문 (투고 완료)</th><th>기준 확정</th></tr>
+      ${DEGREES.map((d) => `<tr><td><b>${d}</b></td>
+        ${t.presTypes.map((p) => `<td><input type="number" min="0" value="${t.needs[d].pres[p.id] || 0}" data-bind="settings.needs.${d}.pres.${p.id}"></td>`).join("")}
+        <td><input type="number" min="0" value="${t.needs[d].papers}" data-bind="settings.needs.${d}.papers"></td>
+        <td><input type="checkbox" ${t.needs[d].confirmed ? "checked" : ""} data-bind="settings.needs.${d}.confirmed"></td></tr>`).join("")}
+    </table>
+    <label class="toolbar" style="margin-top:8px"><input type="checkbox" ${t.firstAuthorOnly ? "checked" : ""} data-bind="settings.firstAuthorOnly">
+      논문은 제1저자·공동 제1저자인 것만 인정</label>
+    <p class="muted">SCI급 논문은 'SCI급 저널'에 체크되어 있고 '투고 완료' 단계까지 간 논문만 셉니다. 케이스 논문과 학위논문 연구 논문을 함께 셉니다 (학위논문은 본인이 제1저자로 봅니다). 학생마다 자기 과정의 기준이 적용됩니다. 기준을 아직 모르는 과정은 '기준 확정'을 비워 두면 학생 목록에 '기준 미정'으로 표시됩니다. 과정은 학생 상세에서 바꿀 수 있습니다. 0으로 두면 필수가 아닌 항목으로 보고 건수만 표시합니다.</p>
+    <div class="grid-2" style="margin-top:14px">
+      <div>
+        <h3>학회 발표 구분</h3>
+        <ul class="checklist">${t.presTypes.map((p) => `<li>
+          <input type="text" value="${esc(p.label)}" data-bind="settings.presTypes.${p.id}.label" style="flex:1">
+          <button class="link" data-act="delPresType" data-id="${p.id}" title="삭제">✕</button></li>`).join("")}</ul>
+        <button class="small" data-act="addPresType">+ 구분 추가</button>
+      </div>
+      <div>
+        <h3>기타 졸업요건 항목</h3>
+        <ul class="checklist">${t.checks.map((c) => `<li>
+          <input type="text" value="${esc(c.label)}" data-bind="settings.checks.${c.id}.label" style="flex:1">
+          <button class="link" data-act="delCheck" data-id="${c.id}" title="삭제">✕</button></li>`).join("")}</ul>
+        <button class="small" data-act="addCheck">+ 항목 추가</button>
+      </div>
+    </div>`;
+}
+
+/* ---------- 전체 현황 ---------- */
+function renderOverview() {
+  const box = document.getElementById("overview");
+  if (!S.students.length) {
+    box.innerHTML = `<div class="empty">아직 등록된 학생이 없습니다. 오른쪽 위 <b>+ 학생 추가</b>를 눌러 시작하세요.</div>`;
+    return;
+  }
+  const groups = [...new Set(S.students.map((s) => s.group).filter(Boolean))];
+  const shown = S.students.filter((s) => !S.filter || s.group === S.filter)
+    .sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || b.year - a.year);
+  box.innerHTML = `<div class="chips no-print" style="margin-bottom:12px">
+      ${["", ...groups].map((g) => `<span class="chip ${S.filter === g ? "on" : ""}" data-act="filter" data-g="${esc(g)}">${g ? esc(g) : "전체"}</span>`).join("")}
+    </div>
+    <div style="overflow-x:auto"><table>
+    <tr><th>이름</th><th>소속</th><th>연차</th><th>과정</th>
+      ${S.settings.presTypes.map((p) => `<th>${esc(p.label)}</th>`).join("")}
+      <th>SCI급 논문</th><th>학위논문 연구</th><th>케이스 논문</th><th>기타 요건</th><th style="width:130px">전체 진행</th></tr>
+    ${shown.map((st) => {
+      const x = stats(st);
+      return `<tr class="clickable ${S.selected === st.id ? "selected" : ""}" data-act="select" data-id="${st.id}">
+        <td><b>${esc(st.name) || "(이름 없음)"}</b></td><td>${esc(st.group)}</td><td>${st.year}년차</td><td>${esc(st.degree)}${S.settings.needs[st.degree]?.confirmed ? "" : ` <span class="badge warn" title="이 과정의 졸업 기준이 아직 정해지지 않았습니다">기준 미정</span>`}</td>
+        ${x.pres.map((p) => `<td>${frac(p.have, p.need)}</td>`).join("")}
+        <td>${frac(x.papersDone, x.need.papers)}</td>
+        <td data-act="jump" data-id="${st.id}" data-to="thesisCard" title="눌러서 학위논문 연구 단계 보기">${st.thesis.stage >= 0 ? `<span class="badge ${st.thesis.stage === THESIS_STAGES.length - 1 ? "ok" : ""}">${thesisGroupOf(st.thesis.stage)} · ${THESIS_STAGES[st.thesis.stage]}</span>` : `<span class="muted">시작 전</span>`}</td>
+        <td data-act="jump" data-id="${st.id}" data-to="caseCard" title="눌러서 케이스 논문 단계 보기">${(() => {
+          const ps = st.papers.filter((p) => p.stage >= 0 || p.title.trim());
+          return ps.length ? ps.map((p) => `<span class="badge ${p.stage >= WRITE_DONE ? "ok" : ""}" title="${esc(p.title)}">${p.stage >= 0 ? WRITE_STAGES[p.stage] : "시작 전"}</span>`).join(" ") : `<span class="muted">시작 전</span>`;
+        })()}</td>
+        <td>${frac(x.checksDone, S.settings.checks.length)}</td>
+        <td>${bar(x.overall)}<span class="muted">${Math.round(x.overall * 100)}%</span></td></tr>`;
+    }).join("")}
+  </table></div>
+  <p class="muted no-print">행을 누르면 아래에서 학생별 내용을 고칠 수 있습니다.</p>`;
+}
+
+/* ---------- 학생 상세 ---------- */
+function stepper(stages, current, act, data, offset = 0) {
+  return `<div class="stepper">${stages.map((s, k) => { const i = k + offset; return `<button class="step ${i < current ? "reached" : ""} ${i === current ? "current" : ""}"
+    data-act="${act}" data-i="${i}" ${data}>${s}</button>`; }).join("")}</div>`;
+}
+/* 학위논문 단계를 연구 / 논문 작성 / 학위 심사 세 줄로 나눠 그린다 */
+function thesisStepper(current) {
+  let offset = 0;
+  return THESIS_GROUPS.map((g) => {
+    const html = `<div class="stage-group"><span class="g-label">${g.label}</span>${stepper(g.stages, current, "thesisStage", "", offset)}</div>`;
+    offset += g.stages.length;
+    return html;
+  }).join("");
+}
+function thesisGroupOf(i) {
+  let n = 0;
+  for (const g of THESIS_GROUPS) { n += g.stages.length; if (i < n) return g.label; }
+  return "";
+}
+
+function renderDetail() {
+  const box = document.getElementById("detail");
+  const st = student(S.selected);
+  if (!st) { box.innerHTML = ""; return; }
+  /* 케이스 논문 칸은 처음부터 단계를 눌러 표시할 수 있게 빈 논문 한 편을 둔다 */
+  if (!st.papers.length) st.papers.push(newPaper());
+  const x = stats(st);
+  const base = `students.${st.id}`;
+  const multi = S.settings.presTypes.length > 1;
+  box.innerHTML = `
+  <div class="card">
+    <div class="row-between">
+      <h2>${esc(st.name) || "(이름 없음)"} <span class="muted">· ${esc(st.group)} ${st.year}년차 · ${esc(st.degree)}</span></h2>
+      <div class="toolbar no-print"><span class="score">${Math.round(x.overall * 100)}%</span>
+        <button class="danger small" data-act="delStudent" data-id="${st.id}">학생 삭제</button></div>
+    </div>
+    <div class="grid-3">
+      <label class="field">이름<input type="text" value="${esc(st.name)}" data-bind="${base}.name"></label>
+      <label class="field">과정<select data-bind="${base}.degree">${DEGREES.map((d) => `<option ${d === st.degree ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+      <label class="field">입학 학기<input type="text" value="${esc(st.entry)}" placeholder="예: 2025-1" data-bind="${base}.entry"></label>
+      <label class="field">소속<input type="text" value="${esc(st.group)}" data-bind="${base}.group"></label>
+      <label class="field">연차<select data-bind="${base}.year">${[1, 2, 3, 4, 5].map((y) => `<option value="${y}" ${y == st.year ? "selected" : ""}>${y}년차</option>`).join("")}</select></label>
+      <label class="field">지도교수<input type="text" value="${esc(st.advisor)}" data-bind="${base}.advisor"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row-between"><h3>학회 발표</h3>
+      <div>${x.pres.map((p) => `${esc(p.label)} ${frac(p.have, p.need)}`).join(" &nbsp; ")}</div></div>
+    ${st.presentations.length ? `<table>
+      <tr>${multi ? `<th style="width:140px">구분</th>` : ""}<th>발표 제목</th><th>학회명</th><th style="width:110px">형식</th><th style="width:150px">날짜</th><th class="no-print"></th></tr>
+      ${st.presentations.map((p) => `<tr>
+        ${multi ? `<td><select data-bind="${base}.presentations.${p.id}.type">${S.settings.presTypes.map((t) => `<option value="${t.id}" ${t.id === p.type ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select></td>` : ""}
+        <td><input type="text" value="${esc(p.title)}" data-bind="${base}.presentations.${p.id}.title"></td>
+        <td><input type="text" value="${esc(p.venue)}" data-bind="${base}.presentations.${p.id}.venue"></td>
+        <td><select data-bind="${base}.presentations.${p.id}.format">${["구연", "포스터"].map((f) => `<option ${f === p.format ? "selected" : ""}>${f}</option>`).join("")}</select></td>
+        <td><input type="date" value="${esc(p.date)}" data-bind="${base}.presentations.${p.id}.date"></td>
+        <td class="no-print"><button class="link" data-act="delPres" data-id="${p.id}">✕</button></td></tr>`).join("")}
+    </table>` : `<p class="muted">등록된 발표가 없습니다.</p>`}
+    <button class="small no-print" data-act="addPres" style="margin-top:8px">+ 발표 추가</button>
+  </div>
+
+  <div class="card" id="thesisCard">
+    <h3>학위논문 연구</h3>
+    <label class="field">학위논문 주제<input type="text" value="${esc(st.thesis.title)}" data-bind="${base}.thesis.title"></label>
+    <div class="grid-2">
+      <label class="field">투고(예정) 저널<input type="text" value="${esc(st.thesis.journal)}" data-bind="${base}.thesis.journal"></label>
+      <label class="toolbar" style="margin-top:18px"><input type="checkbox" ${st.thesis.sci ? "checked" : ""} data-bind="${base}.thesis.sci"> SCI급 저널 (SCI·SCIE)</label>
+    </div>
+    <span class="muted">진행 단계 (눌러서 변경, 같은 단계를 다시 누르면 취소)</span>
+    ${thesisStepper(st.thesis.stage)}
+  </div>
+
+  <div class="card" id="caseCard">
+    <div class="row-between"><h3>케이스 논문</h3><div>SCI급 논문 (학위논문 포함) ${frac(x.papersDone, x.need.papers)}</div></div>
+    ${st.papers.map((p, n) => `
+      <div style="border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px">
+        <div class="row-between" style="margin-bottom:6px"><b>케이스 논문 ${n + 1}</b>
+          <span class="badge ${p.stage >= WRITE_DONE ? "ok" : p.stage >= 0 ? "" : "warn"}">${p.stage >= 0 ? WRITE_STAGES[p.stage] : "시작 전"}</span></div>
+        <div class="grid-3">
+          <label class="field">케이스 논문 제목<input type="text" value="${esc(p.title)}" data-bind="${base}.papers.${p.id}.title"></label>
+          <label class="field">투고(예정) 저널<input type="text" value="${esc(p.journal)}" data-bind="${base}.papers.${p.id}.journal"></label>
+          <label class="field">저자 역할<select data-bind="${base}.papers.${p.id}.role">${["제1저자", "공동 제1저자", "교신저자", "공저자"].map((r) => `<option ${r === p.role ? "selected" : ""}>${r}</option>`).join("")}</select></label>
+        </div>
+        <label class="toolbar" style="margin-bottom:8px"><input type="checkbox" ${p.sci ? "checked" : ""} data-bind="${base}.papers.${p.id}.sci"> SCI급 저널 (SCI·SCIE)</label>
+        <div class="row-between"><span class="muted">진행 단계 (눌러서 변경, 같은 단계를 다시 누르면 취소)</span>
+          <button class="link no-print" data-act="delPaper" data-id="${p.id}">논문 삭제</button></div>
+        ${stepper(WRITE_STAGES, p.stage, "paperStage", `data-id="${p.id}"`)}
+      </div>`).join("")}
+    <button class="small no-print" data-act="addPaper">+ 케이스 논문 더 추가</button>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="row-between"><h3>기타 요건</h3>${frac(x.checksDone, S.settings.checks.length)}</div>
+      <ul class="checklist">${S.settings.checks.map((c) => `<li class="${st.checks[c.id] ? "done" : ""}">
+        <input type="checkbox" ${st.checks[c.id] ? "checked" : ""} data-bind="${base}.checks.${c.id}">
+        <span class="label-text">${esc(c.label)}</span></li>`).join("")}</ul>
+    </div>
+    <div class="card">
+      <h3>메모</h3>
+      <textarea data-bind="${base}.memo" placeholder="지도교수 코멘트, 다음 목표 등">${esc(st.memo)}</textarea>
+    </div>
+  </div>`;
+}
+
+function render() { renderSettings(); renderOverview(); renderDetail(); }
+
+bindInputs(() => S, save);
+bindActions({
+  addStudent() {
+    const st = newStudent({ group: S.filter });
+    S.students.push(st); S.filter = ""; S.selected = st.id; save();
+    setTimeout(() => document.querySelector(`[data-bind="students.${st.id}.name"]`)?.focus(), 0);
+  },
+  filter(d) { S.filter = d.g; save(); },
+  select(d) { S.selected = S.selected === d.id ? null : d.id; save(); },
+  delStudent(d) {
+    const st = student(d.id);
+    if (!confirm(`'${st.name || "이름 없음"}' 학생의 모든 기록을 삭제할까요? 되돌릴 수 없습니다.`)) return;
+    S.students = S.students.filter((s) => s.id !== d.id); S.selected = null; save();
+  },
+  addPres() { student(S.selected).presentations.push({ id: uid(), type: S.settings.presTypes[0]?.id, title: "", venue: "", format: "구연", date: "" }); save(); },
+  delPres(d) { const st = student(S.selected); st.presentations = st.presentations.filter((p) => p.id !== d.id); save(); },
+  addPaper() { student(S.selected).papers.push(newPaper()); save(); },
+  /* 전체 현황 표의 칸을 누르면 그 학생을 열고 해당 부분으로 내려간다 */
+  jump(d) {
+    S.selected = d.id; save();
+    setTimeout(() => document.getElementById(d.to)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  },
+  delPaper(d) {
+    if (!confirm("이 케이스 논문 기록을 삭제할까요?")) return;
+    const st = student(S.selected); st.papers = st.papers.filter((p) => p.id !== d.id); save();
+  },
+  paperStage(d) { const p = student(S.selected).papers.find((x) => x.id === d.id), i = Number(d.i); p.stage = p.stage === i ? i - 1 : i; save(); },
+  thesisStage(d) {
+    const th = student(S.selected).thesis; const i = Number(d.i);
+    th.stage = th.stage === i ? i - 1 : i; save();
+  },
+  addPresType() {
+    const id = uid(); S.settings.presTypes.push({ id, label: "새 발표 구분" });
+    DEGREES.forEach((g) => (S.settings.needs[g].pres[id] = 0)); save();
+  },
+  delPresType(d) {
+    if (S.settings.presTypes.length <= 1) return alert("발표 구분은 하나 이상 있어야 합니다.");
+    if (!confirm("이 구분을 삭제할까요? 이 구분으로 등록된 발표는 첫 번째 구분으로 옮겨집니다.")) return;
+    S.settings.presTypes = S.settings.presTypes.filter((p) => p.id !== d.id);
+    const first = S.settings.presTypes[0].id;
+    S.students.forEach((st) => st.presentations.forEach((p) => { if (p.type === d.id) p.type = first; }));
+    save();
+  },
+  addCheck() { S.settings.checks.push({ id: uid(), label: "새 요건" }); save(); },
+  delCheck(d) { S.settings.checks = S.settings.checks.filter((c) => c.id !== d.id); save(); },
+  export() { downloadJSON(`졸업요건_${today()}.json`, S); },
+  import() {
+    importJSON((data) => {
+      if (!data.students || !data.settings) return alert("졸업요건 페이지에서 내보낸 파일이 아닙니다.");
+      if (!confirm("지금 이 브라우저의 졸업요건 기록을 파일 내용으로 바꿀까요?")) return;
+      S = data; save();
+    });
+  },
+  print() { window.print(); },
+});
+/* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
+addEventListener("storage", (e) => { if (e.key === "lab:grad" && e.newValue) { S = JSON.parse(e.newValue); keepFocus(render); } });
+document.addEventListener("DOMContentLoaded", render);
+</script>
+</body>
+</html>

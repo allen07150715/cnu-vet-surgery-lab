@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수술 전 체크리스트</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+<script src="assets/preop-defaults.js"></script>
+<style>
+  .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
+  @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
+  .preset-panel { position: sticky; top: 12px; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .preset-panel h4 { margin: 0 0 4px; font-size: .92rem; }
+  .preset-panel hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+  .preset-panel input[type=text] { width: 100%; margin-bottom: 6px; }
+  .preset-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 8px; }
+  .preset { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; }
+  .preset small { color: var(--muted); white-space: nowrap; }
+  .preset-row { display: flex; align-items: center; gap: 2px; }
+  .preset-row .preset { flex: 1; min-width: 0; }
+  .del-preset { flex: none; padding: 2px 4px; font-size: .85rem; }
+  .del-preset.armed { color: var(--red); font-weight: 600; font-size: .78rem; }
+  .preset.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .preset.on small { color: #cfd8e3; }
+  .msg { font-size: .82rem; color: #1b6b61; margin: 6px 0 0; }
+  .msg.warn { color: #8a5a10; }
+
+  .cat { margin-bottom: 18px; }
+  .cat-head { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid var(--navy); padding-bottom: 4px; margin-bottom: 4px; flex-wrap: wrap; }
+  .cat-head h4 { margin: 0; font-size: .98rem; color: var(--navy); }
+  .cat-head input[type=text] { font-weight: 600; width: 180px; }
+  .cat-head .spacer { flex: 1; }
+  .inst-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 20px; }
+  .inst-row { display: flex; align-items: center; gap: 8px; padding: 4px; border-bottom: 1px dashed var(--line); min-height: 38px; }
+  .inst-row.is-o { background: #f2faf8; }
+  .inst-row.is-x .inst-name { color: #9aa5b1; }
+  .inst-name { flex: 1; font-size: .9rem; }
+  .inst-row.edit input[type=text] { flex: 1; min-width: 0; }
+  .inst-row.edit select { width: 110px; font-size: .82rem; padding: 4px; }
+  .ox { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; flex: none; }
+  .ox button { border: none; border-radius: 0; padding: 3px 11px; font-weight: 700; background: #fff; color: #a4adb8; }
+  .ox button + button { border-left: 1px solid var(--line); }
+  .ox .o.on { background: var(--teal); color: #fff; }
+  .ox .x.on { background: #7d8792; color: #fff; }
+  .ready { width: 52px; flex: none; font-size: .78rem; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+  .ready input { width: 16px; height: 16px; }
+  .add-row { margin-top: 6px; }
+  .add-row input { flex: 1; max-width: 360px; }
+
+  .mx-wrap { overflow: auto; max-height: 72vh; margin-top: 12px; border: 1px solid var(--line); }
+  table.mx { font-size: .82rem; border-collapse: separate; border-spacing: 0; }
+  table.mx th, table.mx td { padding: 4px 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  table.mx th { position: sticky; top: 0; z-index: 2; background: #f3f5f8; vertical-align: top; }
+  table.mx td:first-child, table.mx th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; min-width: 210px; }
+  table.mx th:first-child { z-index: 3; background: #f3f5f8; }
+  table.mx th input { width: 120px; font-size: .8rem; padding: 3px 5px; display: block; margin-bottom: 3px; }
+  .mx-cell { text-align: center; cursor: pointer; min-width: 64px; font-weight: 700; color: #1b6b61; user-select: none; }
+  .mx-cell.on { background: var(--teal-soft); }
+  .mx-cell:hover { outline: 2px solid var(--teal); outline-offset: -2px; }
+  tr.mx-cat td { background: var(--navy) !important; color: #fff; font-weight: 600; }
+  details > summary { cursor: pointer; }
+
+  @media print {
+    .inst-layout { display: block; }
+    .inst-row.is-x, .inst-row.is-none { display: none; }
+    .inst-row.is-o { background: none; }
+    .inst-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>수술 전 체크리스트</h1>
+      <p>털 깎을 부위, 수술 부위, 그래프트, 준비 기구를 체크로 확인합니다.</p>
+    </div>
+    <div class="toolbar no-print">
+      <button class="primary" data-act="newList">+ 새 체크리스트</button>
+      <button data-act="export">내보내기</button>
+      <button data-act="import">가져오기</button>
+    </div>
+  </div>
+
+  <div class="notice no-print">
+    입력한 내용은 지금 쓰는 브라우저에만 저장됩니다. <b>보호자 이름·연락처·주소는 입력하지 마세요.</b>
+    준비 기구는 기구마다 <b>O(필요) / X(불필요)</b>를 고르고, 오른쪽 <b>자주 하는 수술</b>을 누르면 그 수술의 기본 준비물이 한 번에 채워집니다.
+  </div>
+
+  <div class="card no-print" id="listCard"></div>
+  <div id="form"></div>
+</main>
+
+<script>
+const SPECIES = ["개", "고양이", "기타"];
+const SEX = ["수컷", "중성화 수컷", "암컷", "중성화 암컷"];
+const SIDES = ["좌측", "우측", "양측", "해당 없음"];
+const POSITIONS = ["앙와위", "복와위", "좌측와위", "우측와위", "기타"];
+const CLIP_REGIONS = ["머리", "경부 등쪽", "경부 배쪽", "흉부 좌측", "흉부 우측", "등(흉요부)", "복부 정중선",
+  "허리·천골부", "회음부", "좌 전지", "우 전지", "좌 후지", "우 후지", "꼬리 기부", "정맥 카테터 부위"];
+const GRAFTS = ["없음", "자가 해면골", "동종골", "합성 골이식재", "기타"];
+const HARVEST = ["근위 상완골 (좌)", "근위 상완골 (우)", "장골익 (좌)", "장골익 (우)", "근위 경골 (좌)", "근위 경골 (우)"];
+const DEFAULT_CONFIRMS = ["보호자 동의서 확인", "금식 확인", "혈액검사 결과 확인", "영상 (방사선·CT·MRI) 확인 및 수술실 준비",
+  "수술 부위와 좌우 표시", "마취 전 평가 완료", "예방적 항생제 준비", "수혈 필요 여부 확인"];
+/* 예전 화면에 예시로 들어 있던 기구 (옮길 때 버린다) */
+const OLD_EXAMPLE_INSTRUMENTS = ["기본 수술 기구 세트", "파워 드릴·톱", "임플란트 세트 (플레이트·스크류 등)", "C-arm (투시 장비)",
+  "전기소작기", "흡인기", "봉합사", "드레이프·거즈", "붕대·부목 재료"];
+
+let S = Store.get("preop", { lists: [], selected: null, confirmTemplate: DEFAULT_CONFIRMS });
+const UI = { show: "all", edit: false, armed: null, undo: null, msg: "", msgWarn: false, presetDraft: "", matrixOpen: false };
+
+const allItems = () => S.catalog.flatMap((c) => c.items.map((i) => ({ ...i, cat: c.id })));
+/* 이름 비교: 대소문자·띄어쓰기를 무시하고 '팩'은 pack, '리타'는 Rita로 본다 */
+const labelKey = (s) => String(s || "").toLowerCase().replace(/팩/g, "pack").replace(/리타/g, "rita").replace(/\s+/g, "");
+function findItem(label, loose = false) {
+  const k = labelKey(label), all = allItems();
+  return all.find((i) => labelKey(i.label) === k)
+    || (loose && k.length >= 3 ? all.find((i) => labelKey(i.label).startsWith(k)) : undefined);
+}
+
+/* 예전 형식(기구 체크 목록 + 이름별 세트)을 기구 목록·프리셋·O/X 형식으로 옮긴다 */
+function migrate() {
+  if (S.catalog) return;
+  S.catalog = structuredClone(DEFAULT_CATALOG);
+  S.presets = structuredClone(DEFAULT_PRESETS);
+  const idOf = (label) => {
+    const hit = findItem(label, true);   // 예전 이름 'Wire'도 'Wire pack / K-wire'로 맞춘다
+    if (hit) return hit.id;
+    let etc = S.catalog.find((c) => c.id === "etc");
+    if (!etc) S.catalog.push(etc = { id: "etc", label: "기타", items: [] });
+    const it = { id: uid(), label: label.trim() };
+    etc.items.push(it);
+    return it.id;
+  };
+  const keep = (label) => label && label.trim() && !OLD_EXAMPLE_INSTRUMENTS.includes(label.trim());
+  const old = S.oldPresets || {};
+  Object.entries(old).forEach(([name, labels]) => {
+    const on = (labels || []).filter(keep).map(idOf);
+    if (on.length) S.presets.push({ id: uid(), name, on });
+  });
+  S.lists.forEach((l) => {
+    l.inst = {}; l.ready = {}; l.preset = "";
+    (l.instruments || []).filter((i) => keep(i.label)).forEach((i) => {
+      const id = idOf(i.label);
+      l.inst[id] = "O";
+      if (i.done) l.ready[id] = true;
+    });
+    delete l.instruments;
+  });
+  delete S.oldPresets;
+}
+if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
+migrate();
+/* 빠진 칸을 채운다. 예전 '보조·담당' 칸의 이름은 주치의로 옮긴다 */
+function fixList(l) {
+  l.inst ||= {}; l.ready ||= {}; l.preset ||= "";
+  ["surgeon", "attending", "subAttending", "anesthetist"].forEach((k) => (l[k] ??= ""));
+  if (l.assistant) { if (!l.attending) l.attending = l.assistant; }
+  delete l.assistant;
+}
+S.lists.forEach(fixList);
+
+const save = () => { Store.set("preop", S); keepFocus(render); };
+const cur = () => S.lists.find((l) => l.id === S.selected);
+const presetOf = (id) => S.presets.find((p) => p.id === id);
+
+function newList() {
+  return { id: uid(), date: today(), animal: "", species: "개", breed: "", weight: "", age: "", sex: "",
+    procedure: "", surgeon: "", attending: "", subAttending: "", anesthetist: "", side: "", site: "", position: "",
+    clip: { regions: [], done: false, note: "" },
+    graft: { type: "없음", harvest: [], ready: false, harvestClip: false, note: "" },
+    inst: {}, ready: {}, preset: "",
+    confirms: S.confirmTemplate.map((label) => ({ id: uid(), label, done: false })), memo: "" };
+}
+
+/* 기구 O/X 집계 */
+function instCount(l) {
+  const all = allItems();
+  const o = all.filter((i) => l.inst[i.id] === "O");
+  return { all: all.length, o: o.length, x: all.filter((i) => l.inst[i.id] === "X").length,
+    none: all.filter((i) => !l.inst[i.id]).length, ready: o.filter((i) => l.ready[i.id]).length };
+}
+/* 체크해야 할 항목 수와 완료 수 (O로 고른 기구는 '준비'까지 체크해야 완료) */
+function progress(l) {
+  let total = 0, done = 0;
+  const add = (ok) => { total++; if (ok) done++; };
+  add(l.clip.done);
+  if (l.graft.type !== "없음") add(l.graft.ready);
+  if (l.graft.type === "자가 해면골") add(l.graft.harvestClip);
+  const c = instCount(l);
+  total += c.o; done += c.ready;
+  l.confirms.forEach((i) => add(i.done));
+  return { total, done, frac: total ? done / total : 0, none: c.none };
+}
+
+/* 실수로 누르기 쉬운 삭제·덮어쓰기는 두 번 눌러야 실행한다 */
+function armed(key) {
+  if (UI.armed === key) { UI.armed = null; return true; }
+  UI.armed = key;
+  clearTimeout(UI.armT);
+  UI.armT = setTimeout(() => { UI.armed = null; keepFocus(render); }, 4000);
+  keepFocus(render);
+  return false;
+}
+const ask = (key, normal, sure) => (UI.armed === key ? sure : normal);
+const say = (text, warn = false) => { UI.msg = text; UI.msgWarn = warn; };
+
+const opts = (list, value) => `<option value="">선택</option>` +
+  list.map((o) => `<option ${o === value ? "selected" : ""}>${o}</option>`).join("");
+const chips = (list, chosen, act) => `<div class="chips">${list.map((o) =>
+  `<span class="chip ${chosen.includes(o) ? "on" : ""}" data-act="${act}" data-v="${esc(o)}">${chosen.includes(o) ? "✓ " : ""}${esc(o)}</span>`).join("")}</div>`;
+
+function renderList() {
+  const box = document.getElementById("listCard");
+  if (!S.lists.length) {
+    box.innerHTML = `<div class="empty">저장된 체크리스트가 없습니다. <b>+ 새 체크리스트</b>로 시작하세요.</div>`;
+    return;
+  }
+  const sorted = [...S.lists].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  box.innerHTML = `<h2>체크리스트 목록</h2><table>
+    <tr><th>수술일</th><th>환자</th><th>수술명</th><th>집도의</th><th>주치의</th><th style="width:160px">준비 상태</th><th></th></tr>
+    ${sorted.map((l) => { const p = progress(l); return `
+      <tr class="clickable ${l.id === S.selected ? "selected" : ""}" data-act="open" data-id="${l.id}">
+        <td>${esc(l.date)}</td><td>${esc(l.animal) || "-"} <span class="muted">${esc(l.species)} ${esc(l.breed)}</span></td>
+        <td>${esc(l.procedure) || "-"}</td><td>${esc(l.surgeon) || "-"}</td><td>${esc(l.attending) || "-"}</td>
+        <td>${bar(p.frac, p.done < p.total)}<span class="muted">${p.done} / ${p.total}</span></td>
+        <td><button class="link" data-act="delList" data-id="${l.id}" title="삭제">${ask(`list:${l.id}`, "✕", "삭제?")}</button></td></tr>`; }).join("")}
+  </table>`;
+}
+
+/* ---------- 준비 기구 ---------- */
+function itemRow(l, c, i) {
+  if (UI.edit) {
+    return `<div class="inst-row edit">
+      <input type="text" value="${esc(i.label)}" data-bind="catalog.${c.id}.items.${i.id}.label">
+      <select data-move="${i.id}" title="분류 옮기기">${S.catalog.map((cc) => `<option value="${cc.id}" ${cc.id === c.id ? "selected" : ""}>${esc(cc.label)}</option>`).join("")}</select>
+      <button class="link" data-act="delItem" data-id="${i.id}" title="기구 삭제">${ask(`item:${i.id}`, "✕", "삭제?")}</button></div>`;
+  }
+  const st = l.inst[i.id] || "";
+  return `<div class="inst-row ${st === "O" ? "is-o" : st === "X" ? "is-x" : "is-none"}">
+    <span class="inst-name">${esc(i.label)}</span>
+    <span class="ox no-print"><button class="o ${st === "O" ? "on" : ""}" data-act="ox" data-id="${i.id}" data-v="O" title="필요">O</button><button class="x ${st === "X" ? "on" : ""}" data-act="ox" data-id="${i.id}" data-v="X" title="불필요">X</button></span>
+    ${st === "O" ? `<label class="ready" title="챙겼으면 체크"><input type="checkbox" ${l.ready[i.id] ? "checked" : ""} data-bind="lists.${l.id}.ready.${i.id}">준비</label>` : `<span class="ready"></span>`}
+  </div>`;
+}
+
+function renderCat(l, c) {
+  const visible = (i) => UI.edit || UI.show === "all" || (UI.show === "O" ? l.inst[i.id] === "O" : !l.inst[i.id]);
+  const shown = c.items.filter(visible);
+  const o = c.items.filter((i) => l.inst[i.id] === "O").length;
+  return `<div class="cat">
+    <div class="cat-head">
+      ${UI.edit ? `<input type="text" value="${esc(c.label)}" data-bind="catalog.${c.id}.label">
+        <button class="small link" data-act="delCat" data-id="${c.id}">${ask(`cat:${c.id}`, "분류 삭제", `기구 ${c.items.length}개와 함께 삭제?`)}</button>`
+        : `<h4>${esc(c.label)}</h4>`}
+      <span class="muted">O ${o} / ${c.items.length}</span>
+      <span class="spacer"></span>
+      ${UI.edit ? "" : `<span class="no-print"><button class="small link" data-act="catAll" data-c="${c.id}" data-v="O">모두 O</button><button class="small link" data-act="catAll" data-c="${c.id}" data-v="X">모두 X</button></span>`}
+    </div>
+    ${shown.length ? `<div class="inst-grid">${shown.map((i) => itemRow(l, c, i)).join("")}</div>`
+      : `<p class="muted" style="margin:6px 0">${c.items.length ? "이 조건에 맞는 기구가 없습니다." : "기구가 없습니다."}</p>`}
+    <div class="toolbar add-row no-print">
+      <input type="text" class="newItem" data-cat="${c.id}" placeholder="${esc(c.label)}에 기구 추가">
+      <button class="small" data-act="addItem" data-c="${c.id}">추가</button></div>
+  </div>`;
+}
+
+function renderPresetPanel(l) {
+  const cp = presetOf(l.preset);
+  const live = new Set(allItems().map((i) => i.id));
+  return `<aside class="preset-panel no-print">
+    <h4>자주 하는 수술</h4>
+    <p class="muted" style="margin:0">누르면 그 수술의 기본 준비물로 O/X가 채워집니다.</p>
+    <div class="preset-list">${S.presets.map((p) => `<div class="preset-row">
+      <button class="preset ${l.preset === p.id ? "on" : ""}" data-act="applyPreset" data-id="${p.id}">
+        <span>${esc(p.name) || "(이름 없음)"}</span><small>O ${p.on.filter((id) => live.has(id)).length}</small></button>
+      <button class="link del-preset ${UI.armed === `preset:${p.id}` ? "armed" : ""}" data-act="delPreset" data-id="${p.id}" title="이 프리셋 삭제">${ask(`preset:${p.id}`, "✕", "삭제?")}</button>
+    </div>`).join("")}</div>
+    <p class="muted" style="margin:0 0 8px;font-size:.78rem">✕를 두 번 누르면 프리셋이 지워집니다. 이미 만든 체크리스트의 O/X는 그대로 남습니다.</p>
+    ${UI.undo && UI.undo.list === l.id ? `<button class="small" data-act="undo">↶ 적용 전으로 되돌리기</button>` : ""}
+    <hr>
+    <h4>지금 O/X를 프리셋으로 저장</h4>
+    <input type="text" id="presetName" value="${esc(UI.presetDraft)}" placeholder="${esc(l.procedure) || "예: MPL + 관절경"}">
+    <div class="toolbar">
+      <button class="small primary" data-act="savePreset">${ask("savePreset", "새 프리셋으로 저장", "한 번 더 누르면 덮어씀")}</button>
+      ${cp ? `<button class="small" data-act="overwritePreset">${ask("overwrite", `'${esc(cp.name)}'에 덮어쓰기`, "정말 덮어쓸까요?")}</button>` : ""}
+    </div>
+    ${UI.msg ? `<p class="msg ${UI.msgWarn ? "warn" : ""}">${esc(UI.msg)}</p>` : ""}
+    <hr>
+    <div class="toolbar">
+      <button class="small" data-act="blankX">미선택을 모두 X로</button>
+      <a class="btn small" href="#matrix" data-act="openMatrix">프리셋 표로 고치기 ↓</a>
+    </div>
+  </aside>`;
+}
+
+function renderInstruments(l) {
+  const c = instCount(l);
+  const tab = (v, label, n) => `<span class="chip ${UI.show === v ? "on" : ""}" data-act="show" data-v="${v}">${label} ${n}</span>`;
+  return `<div class="card" id="instCard">
+    <div class="row-between">
+      <h3 style="margin:0">준비 기구 <span class="muted">O ${c.o} · X ${c.x} · 미선택 ${c.none} · 준비 완료 ${c.ready} / ${c.o}</span></h3>
+      <div class="toolbar no-print">
+        ${UI.edit ? "" : `<div class="chips">${tab("all", "전체", c.all)}${tab("O", "O만", c.o)}${tab("none", "미선택", c.none)}</div>`}
+        <button class="small ${UI.edit ? "primary" : ""}" data-act="edit">${UI.edit ? "편집 끝" : "기구 목록 편집"}</button>
+      </div>
+    </div>
+    ${UI.edit ? `<p class="notice info" style="margin:10px 0 0">기구 이름을 고치거나, 다른 분류로 옮기거나, 삭제할 수 있습니다. 여기서 고친 목록은 모든 체크리스트와 프리셋에 함께 적용됩니다.</p>` : ""}
+    <div class="inst-layout">
+      <div>
+        ${S.catalog.map((cat) => renderCat(l, cat)).join("")}
+        ${UI.edit ? `<div class="toolbar"><input type="text" id="newCat" placeholder="새 분류 이름 (예: 장비)"><button class="small" data-act="addCat">분류 추가</button></div>` : ""}
+      </div>
+      ${renderPresetPanel(l)}
+    </div>
+  </div>`;
+}
+
+/* 엑셀처럼 수술(열) × 기구(행)로 프리셋을 한눈에 보고 고치는 표 */
+function renderMatrix() {
+  const P = S.presets;
+  return `<details class="card no-print" id="matrix" ${UI.matrixOpen ? "open" : ""}>
+    <summary><b>프리셋 표</b> <span class="muted">· 수술별 기본 준비물을 한눈에 보고, 칸을 눌러 O를 넣거나 뺍니다</span></summary>
+    <div class="mx-wrap"><table class="mx">
+      <tr><th>기구</th>${P.map((p) => `<th><input type="text" value="${esc(p.name)}" data-bind="presets.${p.id}.name" title="프리셋 이름">
+        <button class="link small" data-act="delPreset" data-id="${p.id}">${ask(`preset:${p.id}`, "삭제", "삭제?")}</button></th>`).join("")}
+        <th><button class="small" data-act="addPreset">+ 프리셋</button></th></tr>
+      ${S.catalog.map((c) => `<tr class="mx-cat"><td colspan="${P.length + 2}">${esc(c.label)}</td></tr>
+        ${c.items.map((i) => `<tr><td>${esc(i.label)}</td>${P.map((p) => { const on = p.on.includes(i.id); return `<td class="mx-cell ${on ? "on" : ""}" data-act="mx" data-p="${p.id}" data-i="${i.id}">${on ? "O" : ""}</td>`; }).join("")}<td></td></tr>`).join("")}`).join("")}
+    </table></div>
+  </details>`;
+}
+
+function renderForm() {
+  const box = document.getElementById("form");
+  const l = cur();
+  if (!l) { box.innerHTML = ""; return; }
+  const p = progress(l);
+  const b = `lists.${l.id}`;
+  box.innerHTML = `
+  <div class="card">
+    <div class="row-between">
+      <h2>${esc(l.procedure) || "수술 전 체크리스트"} <span class="muted">· ${esc(l.date)}</span></h2>
+      <div class="toolbar">
+        ${p.none ? `<span class="badge warn">O/X 미선택 기구 ${p.none}개</span>` : ""}
+        <span class="badge ${p.done === p.total ? "ok" : "warn"}">${p.done === p.total ? "준비 완료" : `남은 항목 ${p.total - p.done}개`}</span>
+        <button class="no-print" data-act="print">인쇄</button>
+        <button class="no-print" data-act="duplicate">복사해서 새로 만들기</button>
+      </div>
+    </div>
+    ${bar(p.frac, p.done < p.total)}
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>환자</h3>
+      <div class="grid-2">
+        <label class="field">이름 (동물)<input type="text" value="${esc(l.animal)}" data-bind="${b}.animal"></label>
+        <label class="field">종<select data-bind="${b}.species">${opts(SPECIES, l.species)}</select></label>
+        <label class="field">품종<input type="text" value="${esc(l.breed)}" data-bind="${b}.breed"></label>
+        <label class="field">체중 (kg)<input type="text" value="${esc(l.weight)}" data-bind="${b}.weight"></label>
+        <label class="field">나이<input type="text" value="${esc(l.age)}" placeholder="예: 7세" data-bind="${b}.age"></label>
+        <label class="field">성별<select data-bind="${b}.sex">${opts(SEX, l.sex)}</select></label>
+      </div>
+    </div>
+    <div class="card">
+      <h3>수술</h3>
+      <label class="field">수술명<input type="text" value="${esc(l.procedure)}" data-bind="${b}.procedure"></label>
+      <div class="grid-2">
+        <label class="field">수술일<input type="date" value="${esc(l.date)}" data-bind="${b}.date"></label>
+        <label class="field">체위<select data-bind="${b}.position">${opts(POSITIONS, l.position)}</select></label>
+      </div>
+      <div class="grid-2">
+        <label class="field">집도의${memberInput(`${b}.surgeon`, l.surgeon)}</label>
+        <label class="field">주치의${memberInput(`${b}.attending`, l.attending)}</label>
+        <label class="field">부주치의${memberInput(`${b}.subAttending`, l.subAttending)}</label>
+        <label class="field">마취자${memberInput(`${b}.anesthetist`, l.anesthetist)}</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>수술 위치</h3>
+    <div class="grid-2">
+      <label class="field">좌우<select data-bind="${b}.side">${opts(SIDES, l.side)}</select></label>
+      <label class="field">부위 상세<input type="text" value="${esc(l.site)}" placeholder="예: 좌측 슬관절 / T13-L1" data-bind="${b}.site"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row-between"><h3>털 깎을 부위</h3>
+      <label class="toolbar"><input type="checkbox" ${l.clip.done ? "checked" : ""} data-bind="${b}.clip.done"> <b>털 깎기 완료</b></label></div>
+    ${chips(CLIP_REGIONS, l.clip.regions, "clip")}
+    <p class="print-only">선택한 부위: ${l.clip.regions.map(esc).join(", ") || "없음"}</p>
+    <label class="field" style="margin-top:10px">범위 메모<input type="text" value="${esc(l.clip.note)}" placeholder="예: 좌 후지 발끝까지 전체 (hanging limb)" data-bind="${b}.clip.note"></label>
+  </div>
+
+  <div class="card">
+    <div class="row-between"><h3>그래프트</h3>
+      ${l.graft.type !== "없음" ? `<label class="toolbar"><input type="checkbox" ${l.graft.ready ? "checked" : ""} data-bind="${b}.graft.ready"> <b>그래프트 준비 완료</b></label>` : ""}</div>
+    ${chips(GRAFTS, [l.graft.type], "graft")}
+    <p class="print-only">그래프트: ${esc(l.graft.type)} ${l.graft.harvest.length ? "· 채취 부위: " + l.graft.harvest.map(esc).join(", ") : ""}</p>
+    ${l.graft.type === "자가 해면골" ? `
+      <p class="muted" style="margin:12px 0 6px">채취 부위</p>
+      ${chips(HARVEST, l.graft.harvest, "harvest")}
+      <label class="toolbar" style="margin-top:10px"><input type="checkbox" ${l.graft.harvestClip ? "checked" : ""} data-bind="${b}.graft.harvestClip"> 채취 부위도 털 깎기·소독 범위에 포함함</label>` : ""}
+    ${l.graft.type !== "없음" ? `<label class="field" style="margin-top:10px">메모<input type="text" value="${esc(l.graft.note)}" placeholder="제품명, 양 등" data-bind="${b}.graft.note"></label>` : ""}
+  </div>
+
+  ${renderInstruments(l)}
+  ${renderMatrix()}
+
+  <div class="card">
+    <div class="row-between"><h3>수술 전 확인</h3>
+      <span class="muted">${l.confirms.filter((i) => i.done).length} / ${l.confirms.length}</span></div>
+    <ul class="checklist">${l.confirms.map((i) => `<li class="${i.done ? "done" : ""}">
+      <input type="checkbox" ${i.done ? "checked" : ""} data-bind="${b}.confirms.${i.id}.done">
+      <span class="label-text">${esc(i.label)}</span>
+      <button class="link no-print" data-act="delConfirm" data-id="${i.id}" title="삭제">✕</button></li>`).join("")}</ul>
+    <div class="toolbar no-print" style="margin-top:8px">
+      <input type="text" id="newConfirm" placeholder="확인 항목 추가" style="flex:1">
+      <button class="small" data-act="addConfirm">추가</button></div>
+    <p class="muted no-print"><button class="link" data-act="saveConfirmTemplate">${UI.confirmSaved ? "✓ 저장했습니다. 다음 새 체크리스트부터 적용됩니다." : "지금 항목을 새 체크리스트의 기본값으로 저장"}</button></p>
+  </div>
+
+  <div class="card">
+    <h3>메모</h3>
+    <textarea data-bind="${b}.memo" placeholder="특이사항, 알레르기, 이전 수술 등">${esc(l.memo)}</textarea>
+    <p class="print-only">확인자 서명: ____________________</p>
+  </div>`;
+}
+
+function render() { renderList(); renderForm(); }
+
+function toggle(arr, v) { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); }
+const oIds = (l) => allItems().filter((i) => l.inst[i.id] === "O").map((i) => i.id);
+function setMark(l, id, v) {
+  if (v) l.inst[id] = v; else delete l.inst[id];
+  if (v !== "O") delete l.ready[id];
+}
+function removeItem(id) {
+  S.catalog.forEach((c) => (c.items = c.items.filter((i) => i.id !== id)));
+  S.presets.forEach((p) => (p.on = p.on.filter((x) => x !== id)));
+  S.lists.forEach((l) => { delete l.inst[id]; delete l.ready[id]; });
+}
+
+bindInputs(() => S, save);
+/* 기구를 다른 분류로 옮기기 */
+document.addEventListener("change", (e) => {
+  const id = e.target.dataset?.move;
+  if (!id) return;
+  let item;
+  S.catalog.forEach((c) => { const i = c.items.findIndex((x) => x.id === id); if (i >= 0) item = c.items.splice(i, 1)[0]; });
+  S.catalog.find((c) => c.id === e.target.value)?.items.push(item);
+  scheduleRender(save);
+});
+/* 프리셋 이름 입력칸은 다시 그려도 지워지지 않게 따로 기억한다 */
+document.addEventListener("input", (e) => { if (e.target.id === "presetName") UI.presetDraft = e.target.value; });
+document.addEventListener("toggle", (e) => { if (e.target.id === "matrix") UI.matrixOpen = e.target.open; }, true);
+
+bindActions({
+  newList() { const l = newList(); S.lists.push(l); S.selected = l.id; UI.undo = null; save(); },
+  open(d) { S.selected = d.id; UI.undo = null; say(""); save(); },
+  delList(d) {
+    if (!armed(`list:${d.id}`)) return;
+    S.lists = S.lists.filter((l) => l.id !== d.id);
+    if (S.selected === d.id) S.selected = null;
+    save();
+  },
+  duplicate() {
+    const c = structuredClone(cur());
+    c.id = uid(); c.date = today(); c.animal = ""; c.breed = ""; c.weight = ""; c.age = ""; c.sex = ""; c.memo = "";
+    c.clip.done = false; c.graft.ready = false; c.graft.harvestClip = false; c.ready = {};
+    c.confirms.forEach((i) => { i.id = uid(); i.done = false; });
+    S.lists.push(c); S.selected = c.id; save();
+  },
+  clip(d) { toggle(cur().clip.regions, d.v); save(); },
+  graft(d) { cur().graft.type = d.v; if (d.v !== "자가 해면골") cur().graft.harvest = []; save(); },
+  harvest(d) { toggle(cur().graft.harvest, d.v); save(); },
+
+  /* 기구 O/X */
+  ox(d) { const l = cur(); setMark(l, d.id, l.inst[d.id] === d.v ? "" : d.v); save(); },
+  catAll(d) { const l = cur(); S.catalog.find((c) => c.id === d.c).items.forEach((i) => setMark(l, i.id, d.v)); save(); },
+  blankX() { const l = cur(); allItems().forEach((i) => { if (!l.inst[i.id]) setMark(l, i.id, "X"); }); save(); },
+  show(d) { UI.show = d.v; keepFocus(render); },
+  edit() { UI.edit = !UI.edit; keepFocus(render); },
+  addItem(d) {
+    const el = document.querySelector(`.newItem[data-cat="${d.c}"]`);
+    const label = el.value.trim();
+    if (!label) return el.focus();
+    const l = cur();
+    const hit = findItem(label);
+    if (hit) { setMark(l, hit.id, "O"); say(`'${hit.label}'은(는) 이미 목록에 있어 O로 표시했습니다.`, true); }
+    else {
+      const it = { id: uid(), label };
+      S.catalog.find((c) => c.id === d.c).items.push(it);
+      setMark(l, it.id, "O");
+      say("");
+    }
+    save();
+    document.querySelector(`.newItem[data-cat="${d.c}"]`)?.focus();
+  },
+  delItem(d) { if (!armed(`item:${d.id}`)) return; removeItem(d.id); save(); },
+  addCat() {
+    const el = document.getElementById("newCat");
+    const label = el.value.trim();
+    if (!label) return el.focus();
+    S.catalog.push({ id: uid(), label, items: [] }); save();
+  },
+  delCat(d) {
+    if (!armed(`cat:${d.id}`)) return;
+    const c = S.catalog.find((x) => x.id === d.id);
+    [...c.items].forEach((i) => removeItem(i.id));
+    S.catalog = S.catalog.filter((x) => x.id !== d.id); save();
+  },
+
+  /* 프리셋 */
+  applyPreset(d) {
+    const l = cur(), p = presetOf(d.id);
+    UI.undo = { list: l.id, inst: { ...l.inst }, ready: { ...l.ready }, preset: l.preset, procedure: l.procedure };
+    l.inst = {};
+    allItems().forEach((i) => (l.inst[i.id] = p.on.includes(i.id) ? "O" : "X"));
+    Object.keys(l.ready).forEach((id) => { if (l.inst[id] !== "O") delete l.ready[id]; });
+    l.preset = p.id;
+    if (!(l.procedure || "").trim()) l.procedure = p.name;
+    say(`'${p.name}' 기본값을 채웠습니다. 이번 수술에 맞게 O/X를 고치세요.`);
+    save();
+  },
+  undo() {
+    const l = cur(), u = UI.undo;
+    Object.assign(l, { inst: u.inst, ready: u.ready, preset: u.preset, procedure: u.procedure });
+    UI.undo = null; say("적용 전으로 되돌렸습니다."); save();
+  },
+  savePreset() {
+    const l = cur();
+    const name = (UI.presetDraft || l.procedure || "").trim();
+    if (!name) { say("프리셋 이름을 적어 주세요.", true); keepFocus(render); document.getElementById("presetName")?.focus(); return; }
+    const same = S.presets.find((p) => p.name.trim() === name);
+    if (same) {
+      if (!armed("savePreset")) { say(`'${name}' 프리셋이 이미 있습니다. 한 번 더 누르면 지금 O/X로 덮어씁니다.`, true); keepFocus(render); return; }
+      same.on = oIds(l); l.preset = same.id;
+    } else {
+      const p = { id: uid(), name, on: oIds(l) };
+      S.presets.push(p); l.preset = p.id;
+    }
+    UI.presetDraft = ""; say(`'${name}' 프리셋을 저장했습니다 (O ${oIds(l).length}개).`); save();
+  },
+  overwritePreset() {
+    if (!armed("overwrite")) return;
+    const l = cur(), p = presetOf(l.preset);
+    p.on = oIds(l); say(`'${p.name}' 프리셋을 지금 O/X로 바꿨습니다.`); save();
+  },
+  openMatrix() { UI.matrixOpen = true; keepFocus(render); document.getElementById("matrix")?.scrollIntoView({ behavior: "smooth" }); },
+  mx(d) { toggle(presetOf(d.p).on, d.i); save(); },
+  addPreset() { S.presets.push({ id: uid(), name: `새 프리셋 ${S.presets.length + 1}`, on: [] }); save(); },
+  delPreset(d) {
+    if (!armed(`preset:${d.id}`)) return;
+    S.presets = S.presets.filter((p) => p.id !== d.id);
+    S.lists.forEach((l) => { if (l.preset === d.id) l.preset = ""; });
+    save();
+  },
+
+  /* 수술 전 확인 */
+  addConfirm() {
+    const el = document.getElementById("newConfirm");
+    const v = el.value.trim();
+    if (!v) return el.focus();
+    cur().confirms.push({ id: uid(), label: v, done: false }); save();
+    document.getElementById("newConfirm")?.focus();
+  },
+  delConfirm(d) { cur().confirms = cur().confirms.filter((i) => i.id !== d.id); save(); },
+  saveConfirmTemplate() {
+    S.confirmTemplate = cur().confirms.map((i) => i.label); UI.confirmSaved = true; save();
+    setTimeout(() => { UI.confirmSaved = false; keepFocus(render); }, 3000);
+  },
+  print() { window.print(); },
+  export() { downloadJSON(`수술전체크리스트_${today()}.json`, S); },
+  import() {
+    importJSON((data) => {
+      if (!data.lists) return alert("수술 전 체크리스트 페이지에서 내보낸 파일이 아닙니다.");
+      if (!confirm("지금 이 브라우저의 체크리스트·기구 목록·프리셋을 파일 내용으로 바꿀까요?")) return;
+      S = data;
+      if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
+      migrate();
+      S.lists.forEach(fixList);
+      save();
+    });
+  },
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  const t = e.target;
+  if (t.classList?.contains("newItem")) document.querySelector(`[data-act="addItem"][data-c="${t.dataset.cat}"]`).click();
+  if (t.id === "newConfirm") document.querySelector('[data-act="addConfirm"]').click();
+  if (t.id === "newCat") document.querySelector('[data-act="addCat"]').click();
+  if (t.id === "presetName") document.querySelector('[data-act="savePreset"]').click();
+});
+/* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
+addEventListener("storage", (e) => { if (e.key === "lab:preop" && e.newValue) { S = JSON.parse(e.newValue); S.lists.forEach(fixList); keepFocus(render); } });
+document.addEventListener("DOMContentLoaded", () => { localStorage.setItem("lab:preop", JSON.stringify(S)); render(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카데바 실습 보고서</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+<script src="assets/cadaver-common.js"></script>
+<script src="assets/photos.js"></script>
+<style>
+  .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
+  .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
+  .cad-hero p { margin: 0 0 18px; opacity: .8; font-size: .9rem; }
+  .cad-hero .back { display: inline-block; color: #fff; opacity: .85; font-size: .86rem; margin-bottom: 10px; text-decoration: none; }
+  .cad-hero .back:hover { opacity: 1; text-decoration: underline; }
+  .hero-row { display: flex; align-items: center; gap: 16px; }
+  .seg { display: inline-flex; background: rgba(255,255,255,.15); border-radius: 999px; padding: 4px; }
+  .seg button { border: none; background: none; color: #fff; border-radius: 999px; padding: 6px 16px; }
+  .seg button.on { background: #fff; color: #1e5656; font-weight: 600; }
+  .hero-bar { flex: 1; height: 4px; background: rgba(255,255,255,.25); border-radius: 99px; overflow: hidden; }
+  .hero-bar span { display: block; height: 100%; background: #7fd8c8; }
+  .hero-count { font-size: .85rem; white-space: nowrap; }
+
+  .sec-nav::-webkit-scrollbar { display: none; }
+  .sec-nav { scrollbar-width: none; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
+  .sec-nav a { flex: none; text-decoration: none; color: var(--text); border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 12px; font-size: .85rem; }
+  .sec-nav a.done { border-color: var(--teal); color: #1b6b61; }
+  .sec-nav .dot { display: inline-block; width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%; vertical-align: -2px; margin-right: 4px; text-align: center; font-size: 9px; line-height: 10px; }
+  .sec-nav a.done .dot { background: var(--teal); border-color: var(--teal); color: #fff; }
+
+  .sec { scroll-margin-top: 60px; }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .sec-head h2 { margin: 0; display: flex; align-items: center; gap: 10px; }
+  .num { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 6px; background: var(--teal-soft); color: #1b6b61; font-size: .85rem; }
+  .status { font-size: .78rem; }
+  .status.empty { color: var(--red); }
+  .status.partial { color: #b07a12; }
+  .status.done { color: #1b6b61; font-weight: 600; }
+  .field-label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+  .block { margin-bottom: 14px; }
+  .chips.sm .chip { font-size: .78rem; padding: 3px 10px; }
+  .chip.btnlike { border-radius: 8px; padding: 7px 16px; }
+
+  .steps { list-style: none; margin: 0 0 8px; padding: 0; }
+  .steps li { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
+  .steps .n { width: 22px; text-align: center; font-weight: 700; color: #1b6b61; padding-top: 8px; }
+  .steps textarea { flex: 1; min-height: 40px; }
+  .steps button { padding: 6px 10px; }
+
+  .photos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .photos { grid-template-columns: 1fr; } }
+  .photo { position: relative; border: 1.5px dashed #b8c4cf; border-radius: 8px; height: 230px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: #fafbfc; overflow: hidden; }
+  .photo.drag { border-color: var(--teal); background: var(--teal-soft); }
+  .photo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .photo .ph-empty { text-align: center; color: var(--muted); font-size: .85rem; pointer-events: none; }
+  .photo .ph-empty svg { color: #1e5656; margin-bottom: 6px; }
+  .photo .ph-del { position: absolute; top: 8px; right: 8px; background: rgba(255,255,255,.92); }
+  .dt-row { display: flex; gap: 6px; }
+  .dt-row input { flex: 1; }
+
+  .qa td { vertical-align: top; }
+  .qa textarea { min-height: 44px; }
+
+  .bottom-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+  .preview-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+
+  /* 보고서 문서 (미리보기·파일 저장 공통) */
+  .report-doc { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 36px 40px; max-width: 860px; margin: 0 auto; color: #1f2933; }
+  .report-doc h1 { text-align: center; font-size: 1.6rem; margin: 0; }
+  .report-doc .doc-sub { text-align: center; color: #6b7785; font-size: .85rem; margin: 4px 0 24px; }
+  .report-doc h2 { font-size: 1rem; color: #1e5656; border-bottom: 2px solid #1e5656; padding-bottom: 5px; margin: 22px 0 8px; }
+  .report-doc table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .report-doc th, .report-doc td { border: 1px solid #d5dce3; padding: 8px 10px; text-align: left; vertical-align: top; }
+  .report-doc th { background: #eef4f3; width: 120px; font-weight: 600; color: #1f2933; font-size: .88rem; }
+  .report-doc .grid th { width: auto; }
+  .report-doc td.empty, .report-doc .empty { color: #9aa5b1; }
+  .report-doc ol { margin: 0; padding-left: 20px; }
+  .report-doc .ph { height: 220px; text-align: center; vertical-align: middle; color: #9aa5b1; }
+  .report-doc .ph img { max-width: 100%; max-height: 260px; }
+  .report-doc .box { border: 1px solid #d5dce3; padding: 10px 12px; min-height: 40px; font-size: .9rem; }
+
+  @media print {
+    .cad-hero, .sec-nav, #listCard, .preview-toolbar, #editor { display: none !important; }
+    .report-doc { border: none; padding: 0; max-width: none; }
+    .report-doc .ph { height: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="cad-hero" id="hero"></section>
+  <div class="card no-print" id="listCard"></div>
+  <nav class="sec-nav no-print" id="secNav"></nav>
+  <div id="editor"></div>
+  <div id="preview"></div>
+</main>
+
+<script>
+const APPROACHES = ["앙와위 (Dorsal recumbency)", "복와위 (Sternal recumbency)", "좌측 횡와위", "우측 횡와위",
+  "내측 접근 (Medial approach)", "외측 접근 (Lateral approach)", "배측 접근 (Dorsal approach)", "복측 접근 (Ventral approach)",
+  "Hanging limb preparation"];
+const SIDES = ["좌", "우", "양측"];
+const SLOTS = ["post1", "post2", "out", "in"];
+const CAMERA = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
+
+/* ---------- 상태 ---------- */
+let S = Store.get("cadaver", { reports: [], selected: null, who: "", mode: "edit" });
+if (S.mode !== "preview") S.mode = "edit";
+let photos = {};            // 지금 열린 보고서의 사진 (slot → dataURL)
+const save = () => { Store.set("cadaver", S); keepFocus(render); };
+const cur = () => S.reports.find((r) => r.id === S.selected);
+const step = () => ({ id: uid(), text: "" });
+const qa = () => ({ id: uid(), q: "", a: "" });
+
+function newReport(trainee = "") {
+  const m = rosterStudents().find((s) => s.name === trainee);
+  return { id: uid(), trainee, year: m ? m.year : "", date: today(), cadaverNo: "", side: "", procedure: "",
+    approach: "", steps: [step(), step(), step()], notes: { post1: "", post2: "" }, good: "", improve: "",
+    qa: [qa(), qa(), qa()], feedback: "", outAt: "", inAt: "", has: {} };
+}
+
+/* 예전 형식 보고서를 새 형식으로 옮긴다 */
+S.reports = S.reports.map((r) => {
+  if (r.has) return r;
+  const n = newReport(r.trainee);
+  return { ...n, id: r.id, date: r.date || n.date, side: { "좌측": "좌", "우측": "우", "양측": "양측" }[r.side] || "",
+    procedure: r.procedure || "", approach: r.approach || "",
+    steps: (r.steps || []).length ? r.steps.map((s) => ({ id: s.id, text: s.label || s.text || "" })) : n.steps,
+    good: r.good || "", improve: r.improve || "", feedback: r.comment || "" };
+});
+
+
+/* ---------- 그리기 ---------- */
+/* 이 보고서를 시작한 실습 물품 반출 기록 → 그 기록으로 돌아가는 주소 */
+function backHref(r) {
+  const e = r && (Store.get("checkout", { entries: [] }).entries || []).find((x) => x.reportId === r.id);
+  return e ? `checkout.html#e-${e.id}` : "checkout.html";
+}
+
+function renderHero() {
+  const r = cur(), n = r ? doneCount(r) : 0;
+  document.getElementById("hero").innerHTML = `
+    <a class="back no-print" href="${backHref(r)}">← 실습 물품 반출로 돌아가기</a>
+    <h1>카데바 실습 보고서</h1>
+    <p>${r ? "Canine Cadaver Training Report · 작성한 뒤 미리보기로 확인하고 파일로 저장하거나 인쇄하세요."
+      : "보고서는 실습 물품 반출 기록에서 '보고서 쓰기'를 눌러 시작합니다. 실습자·날짜·카데바 번호·술기·기구 사진이 미리 채워집니다."}</p>
+    ${r ? `<div class="hero-row">
+      <div class="seg"><button class="${S.mode === "edit" ? "on" : ""}" data-act="mode" data-m="edit">작성</button><button class="${S.mode === "preview" ? "on" : ""}" data-act="mode" data-m="preview">미리보기</button></div>
+      <div class="hero-bar"><span style="width:${(n / SECTIONS.length) * 100}%"></span></div>
+      <span class="hero-count">${n} / ${SECTIONS.length} 완료</span>
+    </div>` : `<div class="hero-row"><a class="btn primary" href="checkout.html">실습 물품 반출로 가기 →</a></div>`}`;
+}
+
+function renderList() {
+  const names = [...new Set(S.reports.map((r) => r.trainee).filter(Boolean))].sort();
+  const shown = S.reports.filter((r) => !S.who || r.trainee === S.who).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  document.getElementById("listCard").innerHTML = `
+    <div class="row-between" style="margin-bottom:8px">
+      <h3 style="margin:0">보고서 목록 <span class="muted">(${S.reports.length}건)</span></h3>
+      <div class="toolbar">
+        <select id="who"><option value="">전체 작성자</option>${names.map((n) => `<option ${n === S.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <a class="btn small" href="cadaver-summary.html">술기별 현황 →</a>
+        <button class="small" data-act="export">내보내기</button>
+        <button class="small" data-act="import">가져오기</button>
+      </div>
+    </div>
+    ${shown.length ? `<table>
+      <tr><th>실습일</th><th>작성자</th><th>술기</th><th>카데바 번호</th><th style="width:150px">작성 상태</th><th></th></tr>
+      ${shown.map((r) => { const n = doneCount(r); return `
+        <tr class="clickable ${r.id === S.selected ? "selected" : ""}" data-act="open" data-id="${r.id}">
+          <td>${esc(r.date)}</td><td>${esc(r.trainee) || "-"}</td><td>${esc(r.procedure) || "-"}</td><td>${esc(r.cadaverNo) || "-"}</td>
+          <td>${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span></td>
+          <td><button class="link" data-act="del" data-id="${r.id}" title="삭제">✕</button></td></tr>`; }).join("")}
+    </table>` : `<p class="muted">보고서가 없습니다. 실습 물품 반출 기록에서 '보고서 쓰기'를 누르면 여기에 생깁니다.</p>`}
+    <p class="muted" style="margin:8px 0 0">작성 내용은 이 브라우저에 자동 저장됩니다. 술기별 횟수와 사람별 기록은 <a href="cadaver-summary.html">카데바 실습 현황</a>에서 봅니다.</p>`;
+}
+
+function renderNav() {
+  const r = cur();
+  document.getElementById("secNav").innerHTML = r && S.mode === "edit" ? SECTIONS.map((t, i) => {
+    const st = sectionState(r, i);
+    return `<a href="#sec${i + 1}" class="${st === "done" ? "done" : ""}"><span class="dot">${st === "done" ? "✓" : ""}</span>${i + 1}. ${t}</a>`;
+  }).join("") : "";
+}
+
+const chip = (label, on, act, v, cls = "") =>
+  `<span class="chip ${cls} ${on ? "on" : ""}" data-act="${act}" data-v="${esc(v)}">${esc(label)}</span>`;
+
+function secHead(r, i) {
+  const st = sectionState(r, i);
+  return `<div class="sec-head"><h2><span class="num">${i + 1}</span>${SECTIONS[i]}</h2><span class="status ${st}">${STATUS_LABEL[st]}</span></div>`;
+}
+
+function photoBox(slot, label) {
+  const src = photos[slot];
+  return `<div><span class="field-label">${label}</span>
+    <div class="photo" data-slot="${slot}">
+      ${src ? `<img src="${src}" alt="${label}"><button class="small ph-del" data-act="delPhoto" data-slot="${slot}">삭제</button>`
+            : `<div class="ph-empty">${CAMERA}<br>클릭 또는 끌어다 놓기<br><small>JPG · PNG</small></div>`}
+    </div></div>`;
+}
+
+function renderEditor() {
+  const box = document.getElementById("editor");
+  const r = cur();
+  if (!r || S.mode !== "edit") { box.innerHTML = ""; return; }
+  const b = `reports.${r.id}`;
+  box.innerHTML = `
+  <section class="card sec" id="sec1">${secHead(r, 0)}
+    <div class="grid-2">
+      <label class="field">작성자${memberInput(`${b}.trainee`, r.trainee, "이름")}</label>
+      <div class="block"><span class="field-label">연차</span><div class="chips">${[1, 2, 3].map((y) => chip(`${y}년차`, String(r.year) === String(y), "year", y, "btnlike")).join("")}</div></div>
+      <label class="field">실습일<input type="date" value="${esc(r.date)}" data-bind="${b}.date"></label>
+      <label class="field">카데바 번호<input type="text" value="${esc(r.cadaverNo)}" placeholder="예: C-2026-014" data-bind="${b}.cadaverNo"></label>
+    </div>
+    <div class="block"><span class="field-label">실습 부위</span><div class="chips">${SIDES.map((s) => chip(s, r.side === s, "side", s, "btnlike")).join("")}</div></div>
+    <label class="field">실습 술기명<input type="text" value="${esc(r.procedure)}" placeholder="직접 입력하거나 아래에서 선택 (여러 개 선택 가능, 쉼표로 구분)" data-bind="${b}.procedure"></label>
+    <div class="chips sm">${PROCEDURES.map((p) => chip(p, procList(r.procedure).includes(p), "procedure", p)).join("")}</div>
+  </section>
+
+  <section class="card sec" id="sec2">${secHead(r, 1)}
+    <label class="field">체위 및 접근법<textarea data-bind="${b}.approach" placeholder="예: 앙와위, 사지 매달기 후 내측 접근">${esc(r.approach)}</textarea></label>
+    <div class="chips sm block">${APPROACHES.map((a) => chip(a, r.approach.includes(a), "approach", a)).join("")}</div>
+    <span class="field-label">수술 과정 (단계별)</span>
+    <ol class="steps">${r.steps.map((s, i) => `<li>
+      <span class="n">${i + 1}</span>
+      <textarea rows="1" data-bind="${b}.steps.${s.id}.text" data-step="${s.id}" placeholder="${i + 1}단계 내용">${esc(s.text)}</textarea>
+      <button data-act="stepMove" data-id="${s.id}" data-d="-1" title="위로">↑</button>
+      <button data-act="stepMove" data-id="${s.id}" data-d="1" title="아래로">↓</button>
+      <button data-act="stepDel" data-id="${s.id}" title="삭제">✕</button></li>`).join("")}</ol>
+    <button class="small" data-act="stepAdd">+ 단계 추가</button>
+    <p class="muted">단계 칸에서 Enter를 누르면 다음 단계가 생깁니다. 줄바꿈은 Shift+Enter.</p>
+  </section>
+
+  <section class="card sec" id="sec3">${secHead(r, 2)}
+    <div class="photos">${photoBox("post1", "사진 1")}${photoBox("post2", "사진 2")}
+      <label class="field">사진 1 설명<textarea data-bind="${b}.notes.post1">${esc(r.notes.post1)}</textarea></label>
+      <label class="field">사진 2 설명<textarea data-bind="${b}.notes.post2">${esc(r.notes.post2)}</textarea></label>
+    </div>
+  </section>
+
+  <section class="card sec" id="sec4">${secHead(r, 3)}
+    <div class="grid-2">
+      <label class="field">잘된 점<textarea style="min-height:120px" data-bind="${b}.good">${esc(r.good)}</textarea></label>
+      <label class="field">어려웠던 점 / 다음에 개선할 점<textarea style="min-height:120px" data-bind="${b}.improve">${esc(r.improve)}</textarea></label>
+    </div>
+  </section>
+
+  <section class="card sec" id="sec5">${secHead(r, 4)}
+    <table class="qa"><tr><th style="width:40px">No.</th><th>질문</th><th>답변</th><th style="width:40px"></th></tr>
+      ${r.qa.map((x, i) => `<tr><td><b>${i + 1}</b></td>
+        <td><textarea data-bind="${b}.qa.${x.id}.q" placeholder="질문">${esc(x.q)}</textarea></td>
+        <td><textarea data-bind="${b}.qa.${x.id}.a" placeholder="답변">${esc(x.a)}</textarea></td>
+        <td><button class="small" data-act="qaDel" data-id="${x.id}" title="삭제">✕</button></td></tr>`).join("")}
+    </table>
+    <button class="small" data-act="qaAdd" style="margin-top:8px">+ 질문 추가</button>
+  </section>
+
+  <section class="card sec" id="sec6">${secHead(r, 5)}
+    <textarea style="min-height:110px" data-bind="${b}.feedback" placeholder="지도교수 / 선배 피드백">${esc(r.feedback)}</textarea>
+  </section>
+
+  <section class="card sec" id="sec7">${secHead(r, 6)}
+    <div class="photos">${photoBox("out", "반출 기구")}${photoBox("in", "반납 기구")}
+      <div><span class="field-label">반출일시</span><div class="dt-row"><input type="datetime-local" value="${esc(r.outAt)}" data-bind="${b}.outAt"><button data-act="now" data-f="outAt">지금</button></div></div>
+      <div><span class="field-label">반납일시</span><div class="dt-row"><input type="datetime-local" value="${esc(r.inAt)}" data-bind="${b}.inAt"><button data-act="now" data-f="inAt">지금</button></div></div>
+    </div>
+  </section>
+
+  <div class="bottom-bar no-print">
+    <span class="muted">작성 내용은 이 브라우저에 자동 저장됩니다.</span>
+    <div class="toolbar"><a class="btn" href="${backHref(r)}">← 반출 기록으로</a><button class="primary" data-act="mode" data-m="preview">미리보기 →</button></div>
+  </div>`;
+}
+
+/* ---------- 보고서 문서 ---------- */
+const v = (s) => (s && String(s).trim() ? esc(s).replace(/\n/g, "<br>") : `<span class="empty">—</span>`);
+const fmtDate = (d) => (d ? d.replace(/-/g, ". ") + "." : "");
+const fmtDT = (d) => (d ? d.replace("T", " ") : "");
+const img = (src) => (src ? `<img src="${src}">` : "사진 없음");
+
+function reportHTML(r, ph) {
+  const steps = r.steps.filter((s) => s.text.trim());
+  const qas = r.qa.filter((x) => x.q.trim() || x.a.trim());
+  return `<div class="report-doc">
+    <h1>카데바 실습 보고서</h1><p class="doc-sub">Canine Cadaver Training Report</p>
+    <h2>1. 기본 정보</h2>
+    <table>
+      <tr><th>작성자</th><td>${v(r.trainee)}</td><th>연차</th><td>${r.year ? r.year + "년차" : v("")}</td></tr>
+      <tr><th>실습일</th><td>${v(fmtDate(r.date))}</td><th>카데바 번호</th><td>${v(r.cadaverNo)}</td></tr>
+      <tr><th>실습 부위</th><td colspan="3">${v(r.side)}</td></tr>
+      <tr><th>실습 술기명</th><td colspan="3">${v(r.procedure)}</td></tr>
+    </table>
+    <h2>2. 수술 방법</h2>
+    <table>
+      <tr><th>체위 및 접근법</th><td>${v(r.approach)}</td></tr>
+      <tr><th>수술 과정<br>(단계별)</th><td>${steps.length ? `<ol>${steps.map((s) => `<li>${v(s.text)}</li>`).join("")}</ol>` : v("")}</td></tr>
+    </table>
+    <h2>3. 수술 후 사진</h2>
+    <table class="grid">
+      <tr><td class="ph">${img(ph.post1)}</td><td class="ph">${img(ph.post2)}</td></tr>
+      <tr><td>사진 1 설명: ${v(r.notes.post1)}</td><td>사진 2 설명: ${v(r.notes.post2)}</td></tr>
+    </table>
+    <h2>4. 느낀점</h2>
+    <table class="grid">
+      <tr><th>잘된 점</th><th>어려웠던 점 / 다음에 개선할 점</th></tr>
+      <tr><td>${v(r.good)}</td><td>${v(r.improve)}</td></tr>
+    </table>
+    <h2>5. 궁금한 점</h2>
+    <table class="grid">
+      <tr><th style="width:50px">No.</th><th>질문</th><th>답변</th></tr>
+      ${(qas.length ? qas : [{ q: "", a: "" }]).map((x, i) => `<tr><td>${i + 1}</td><td>${v(x.q)}</td><td>${v(x.a)}</td></tr>`).join("")}
+    </table>
+    <h2>6. 피드백</h2>
+    <div class="box">${v(r.feedback)}</div>
+    <h2>7. 반출 / 반납 기구 사진</h2>
+    <table class="grid">
+      <tr><th>반출 기구</th><th>반납 기구</th></tr>
+      <tr><td class="ph">${img(ph.out)}</td><td class="ph">${img(ph.in)}</td></tr>
+      <tr><td>반출일시: ${v(fmtDT(r.outAt))}</td><td>반납일시: ${v(fmtDT(r.inAt))}</td></tr>
+    </table>
+  </div>`;
+}
+
+function reportText(r) {
+  const t = (s) => (s && String(s).trim() ? String(s).trim() : "-");
+  const lines = [
+    "카데바 실습 보고서", "",
+    "1. 기본 정보", `작성자: ${t(r.trainee)}`, `연차: ${r.year ? r.year + "년차" : "-"}`, `실습일: ${t(r.date)}`,
+    `카데바 번호: ${t(r.cadaverNo)}`, `실습 부위: ${t(r.side)}`, `실습 술기명: ${t(r.procedure)}`, "",
+    "2. 수술 방법", `체위 및 접근법: ${t(r.approach)}`, "수술 과정:",
+    ...r.steps.filter((s) => s.text.trim()).map((s, i) => `  ${i + 1}. ${s.text.trim()}`), "",
+    "3. 수술 후 사진", `사진 1 설명: ${t(r.notes.post1)}`, `사진 2 설명: ${t(r.notes.post2)}`, "",
+    "4. 느낀점", `잘된 점: ${t(r.good)}`, `어려웠던 점 / 다음에 개선할 점: ${t(r.improve)}`, "",
+    "5. 궁금한 점", ...r.qa.filter((x) => x.q.trim()).map((x, i) => `  Q${i + 1}. ${x.q.trim()}\n  A${i + 1}. ${t(x.a)}`), "",
+    "6. 피드백", t(r.feedback), "",
+    "7. 반출 / 반납", `반출일시: ${t(fmtDT(r.outAt))}`, `반납일시: ${t(fmtDT(r.inAt))}`,
+  ];
+  return lines.join("\n");
+}
+
+function renderPreview() {
+  const box = document.getElementById("preview");
+  const r = cur();
+  if (!r || S.mode !== "preview") { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="preview-toolbar">
+      <button data-act="mode" data-m="edit">← 계속 작성</button>
+      <button data-act="copyText">텍스트 복사</button>
+      <button data-act="print">인쇄 / PDF</button>
+      <button class="primary" data-act="saveFile">보고서 파일 저장 (.html)</button>
+    </div>${reportHTML(r, photos)}`;
+}
+
+function render() { renderHero(); renderList(); renderNav(); renderEditor(); renderPreview(); }
+
+async function loadPhotos() {
+  const r = cur();
+  photos = {};
+  if (!r) return;
+  for (const s of SLOTS) photos[s] = await PhotoDB.get(`${r.id}:${s}`);
+  if (cur() === r) keepFocus(render);
+}
+function openReport(id) { S.selected = id; Store.set("cadaver", S); photos = {}; render(); loadPhotos(); }
+
+async function setPhoto(slot, file) {
+  const r = cur();
+  if (!file || !r) return;
+  if (!file.type.startsWith("image/")) return alert("사진 파일(JPG, PNG)만 올릴 수 있습니다.");
+  try {
+    const data = await compressImage(file);
+    await PhotoDB.set(`${r.id}:${slot}`, data);
+    photos[slot] = data; r.has = { ...r.has, [slot]: true }; save();
+  } catch (e) {
+    alert("사진을 읽지 못했습니다. 아이폰 HEIC 사진이면 JPG로 바꿔서 올려 주세요.");
+  }
+}
+
+/* ---------- 동작 ---------- */
+bindInputs(() => S, (el) => {
+  if (el.dataset.bind.endsWith(".trainee")) {
+    const m = rosterStudents().find((s) => s.name === cur().trainee.trim());
+    if (m) cur().year = m.year;
+  }
+  save();
+});
+
+document.addEventListener("change", (e) => { if (e.target.id === "who") { S.who = e.target.value; save(); } });
+
+/* 사진 칸: 클릭, 끌어다 놓기 */
+document.addEventListener("click", (e) => {
+  const box = e.target.closest(".photo");
+  if (!box || e.target.closest("[data-act]")) return;
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = "image/*";
+  input.onchange = () => setPhoto(box.dataset.slot, input.files[0]);
+  input.click();
+});
+document.addEventListener("dragover", (e) => { const b = e.target.closest(".photo"); if (b) { e.preventDefault(); b.classList.add("drag"); } });
+document.addEventListener("dragleave", (e) => { const b = e.target.closest(".photo"); if (b) b.classList.remove("drag"); });
+document.addEventListener("drop", (e) => {
+  const b = e.target.closest(".photo");
+  if (!b) return;
+  e.preventDefault(); b.classList.remove("drag");
+  setPhoto(b.dataset.slot, e.dataTransfer.files[0]);
+});
+
+/* 단계 칸에서 Enter = 다음 단계 */
+document.addEventListener("keydown", (e) => {
+  const ta = e.target.closest("textarea[data-step]");
+  if (!ta || e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  const r = cur(), i = r.steps.findIndex((s) => s.id === ta.dataset.step);
+  r.steps[i].text = ta.value;
+  const n = step();
+  r.steps.splice(i + 1, 0, n);
+  Store.set("cadaver", S); keepFocus(render);
+  document.querySelector(`[data-step="${n.id}"]`)?.focus();
+});
+
+bindActions({
+  mode(d) { S.mode = d.m; save(); window.scrollTo(0, 0); },
+  open(d) { openReport(d.id); },
+  async del(d) {
+    if (!confirm("이 보고서를 삭제할까요? 사진도 함께 지워지며 되돌릴 수 없습니다.")) return;
+    for (const s of SLOTS) await PhotoDB.set(`${d.id}:${s}`, null);
+    S.reports = S.reports.filter((r) => r.id !== d.id);
+    if (S.selected === d.id) { S.selected = null; photos = {}; }
+    save();
+  },
+  year(d) { cur().year = Number(d.v); save(); },
+  side(d) { cur().side = cur().side === d.v ? "" : d.v; save(); },
+  procedure(d) {
+    const r = cur(), list = procList(r.procedure);
+    r.procedure = (list.includes(d.v) ? list.filter((x) => x !== d.v) : [...list, d.v]).join(", "); save();
+  },
+  approach(d) {
+    const r = cur();
+    if (r.approach.includes(d.v)) return;
+    r.approach = r.approach.trim() ? `${r.approach.trim()}, ${d.v}` : d.v; save();
+  },
+  stepAdd() { const n = step(); cur().steps.push(n); save(); document.querySelector(`[data-step="${n.id}"]`)?.focus(); },
+  stepDel(d) { const r = cur(); r.steps = r.steps.filter((s) => s.id !== d.id); if (!r.steps.length) r.steps.push(step()); save(); },
+  stepMove(d) {
+    const st = cur().steps, i = st.findIndex((s) => s.id === d.id), j = i + Number(d.d);
+    if (j < 0 || j >= st.length) return;
+    [st[i], st[j]] = [st[j], st[i]]; save();
+  },
+  qaAdd() { cur().qa.push(qa()); save(); },
+  qaDel(d) { const r = cur(); r.qa = r.qa.filter((x) => x.id !== d.id); if (!r.qa.length) r.qa.push(qa()); save(); },
+  async delPhoto(d) {
+    const r = cur();
+    await PhotoDB.set(`${r.id}:${d.slot}`, null);
+    photos[d.slot] = null; r.has = { ...r.has, [d.slot]: false }; save();
+  },
+  now(d) {
+    const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset());
+    cur()[d.f] = t.toISOString().slice(0, 16); save();
+  },
+  async copyText() {
+    try { await navigator.clipboard.writeText(reportText(cur())); alert("보고서 내용을 복사했습니다. 카톡이나 메일에 붙여넣으세요."); }
+    catch (e) { alert("복사하지 못했습니다. 브라우저에서 클립보드 사용을 허용해 주세요."); }
+  },
+  print() { window.print(); },
+  saveFile() {
+    const r = cur();
+    const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+    const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>카데바 실습 보고서 - ${esc(r.trainee)} ${esc(r.date)}</title>
+      <style>body{font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#f6f7f9;margin:0;padding:24px;word-break:keep-all;line-height:1.55}
+      :root{--line:#e1e5ea;--radius:10px}${css}</style></head><body>${reportHTML(r, photos)}</body></html>`;
+    const blob = new Blob([html], { type: "text/html" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `카데바실습보고서_${r.date || today()}_${r.trainee || "작성자"}.html`;
+    a.click(); URL.revokeObjectURL(a.href);
+  },
+  async export() {
+    const allPhotos = {};
+    for (const r of S.reports) for (const s of SLOTS) {
+      const p = await PhotoDB.get(`${r.id}:${s}`);
+      if (p) allPhotos[`${r.id}:${s}`] = p;
+    }
+    downloadJSON(`카데바실습보고서_${today()}.json`, { ...S, photos: allPhotos });
+  },
+  import() {
+    importJSON(async (data) => {
+      if (!data.reports) return alert("카데바 실습 보고서 페이지에서 내보낸 파일이 아닙니다.");
+      if (!confirm("지금 이 브라우저의 보고서 기록을 파일 내용으로 바꿀까요?")) return;
+      for (const [k, p] of Object.entries(data.photos || {})) await PhotoDB.set(k, p);
+      delete data.photos;
+      S = data; save(); loadPhotos();
+    });
+  },
+});
+
+/* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
+addEventListener("storage", (e) => {
+  if (e.key !== "lab:cadaver" || !e.newValue) return;
+  const before = S.selected;
+  S = JSON.parse(e.newValue);
+  if (S.mode !== "preview") S.mode = "edit";
+  if (S.selected !== before || !cur()) { if (!cur() && S.reports.length) S.selected = S.reports[0].id; photos = {}; loadPhotos(); }
+  keepFocus(render);
+});
+/* 실습 물품 반출 기록에서 '보고서 쓰기'로 들어오면 그 기록(실습자·날짜·카데바 번호·술기·기구 사진)으로 새 보고서를 시작한다 */
+async function startFromCheckout(id) {
+  const co = Store.get("checkout", { entries: [] });
+  const e = (co.entries || []).find((x) => x.id === id);
+  history.replaceState(null, "", "cadaver.html");
+  if (!e) return;
+  const existing = e.reportId && S.reports.find((r) => r.id === e.reportId);
+  if (existing) { S.selected = existing.id; S.mode = "edit"; return; }
+  const r = newReport(e.who);
+  Object.assign(r, { date: (e.when || "").slice(0, 10) || r.date, cadaverNo: e.cadaverNo || "", side: e.side || "",
+    procedure: e.procedure || "", outAt: e.steps?.inst?.at || "", inAt: e.steps?.ret?.at || "" });
+  for (const [slot, k] of [["out", "inst"], ["in", "ret"]]) {
+    const pid = e.steps?.[k]?.ph?.[0];
+    const data = pid ? await PhotoDB.get(`co:${pid}`) : null;
+    if (data) { await PhotoDB.set(`${r.id}:${slot}`, data); r.has[slot] = true; }
+  }
+  S.reports.push(r); S.selected = r.id; S.mode = "edit";
+  Store.set("cadaver", S);
+  e.reportId = r.id;
+  localStorage.setItem("lab:checkout", JSON.stringify(co));
+}
+document.addEventListener("DOMContentLoaded", async () => {
+  const from = new URLSearchParams(location.search).get("from");
+  if (from) await startFromCheckout(from);
+  /* 카데바 실습 현황에서 '보기'로 들어오면 그 보고서를 미리보기로 연다 */
+  const view = new URLSearchParams(location.search).get("view");
+  if (view && S.reports.some((r) => r.id === view)) { S.selected = view; S.mode = "preview"; Store.set("cadaver", S); }
+  if (!cur() && S.reports.length) S.selected = [...S.reports].sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0].id;
+  render();
+  loadPhotos();
+});
+</script>
+</body>
+</html>
