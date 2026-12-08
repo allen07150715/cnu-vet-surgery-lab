@@ -70,7 +70,7 @@
   </div>
 
   <div class="flow">
-    <div><span class="n">1</span><b style="display:inline">카데바 반출 등록</b><br>언제, 누가, 어디서, 무슨 실습을 할지 적고 카데바 반출 사진을 올립니다.</div>
+    <div><span class="n">1</span><b style="display:inline">카데바 반출 등록</b><br>언제, 누가, 무슨 실습을 할지 적고 카데바 반출 사진을 올립니다.</div>
     <div><span class="n">2</span><b style="display:inline">기구 반출 사진</b><br>기구를 반출한 다음, 아래 목록의 내 기록에 기구 사진을 올립니다.</div>
     <div><span class="n">3</span><b style="display:inline">카데바 보고서 작성</b><br>실습이 끝나면 내 기록의 '보고서 쓰기'를 누릅니다. 실습자·날짜·카데바 번호·술기·기구 사진이 미리 채워집니다.</div>
   </div>
@@ -100,14 +100,14 @@ const CAMERA = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stro
 
 /* 현재 시각을 datetime-local 형식(YYYY-MM-DDTHH:MM, 이 컴퓨터 시간)으로 */
 const localDT = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-const newDraft = (who = "") => ({ who, with: "", when: localDT(), place: "", cadaverNo: "", side: "", procedure: "", memo: "", ph: [] });
+const newDraft = (who = "") => ({ who, with: "", when: localDT(), cadaverNo: "", side: "", procedure: "", memo: "", ph: [] });
 
 const CHECKOUT_DEFAULT = { entries: [], draft: null, range: "all", who: "", status: "" };
 let S = Store.get("checkout", CHECKOUT_DEFAULT);
 S.draft ||= newDraft();
 if (S.status === "out") S.status = "report";   // 예전 '반출 중' 필터
-/* 사진도 장소도 아직 안 넣은 등록 칸이면 실습 일시를 지금 시각으로 맞춘다 */
-if (!S.draft.ph.length && !S.draft.place) S.draft.when = localDT();
+/* 아직 아무것도 안 넣은 등록 칸이면 실습 일시를 지금 시각으로 맞춘다 */
+if (!S.draft.ph.length && !S.draft.cadaverNo && !S.draft.procedure && !S.draft.memo) S.draft.when = localDT();
 const UI = { editing: null, armed: null, errors: [], box: null };
 const PH = {};   // 사진 id → 사진 (화면에 보여줄 때 쓰는 임시 보관)
 
@@ -192,7 +192,6 @@ function fields(base, x) {
     <label class="field">실습 일시 <span class="req">*</span> <button class="link small" data-act="nowTime" data-b="${base}" style="padding:0 4px">지금</button><input type="datetime-local" value="${esc(x.when)}" data-bind="${base}.when"></label>
     <label class="field">실습자 (누가) <span class="req">*</span>${memberInput(`${base}.who`, x.who, "이름")}</label>
     <label class="field">함께하는 사람<input type="text" value="${esc(x.with)}" placeholder="예: 김영진, 백현이" data-bind="${base}.with"></label>
-    <label class="field">실습 장소 (어디) <span class="req">*</span><input type="text" list="placeList" value="${esc(x.place)}" placeholder="예: 해부학 실습실" data-bind="${base}.place"></label>
     <label class="field">카데바 번호<input type="text" value="${esc(x.cadaverNo)}" placeholder="예: C-2026-014" data-bind="${base}.cadaverNo"></label>
     <div class="field">실습 부위<div class="chips" style="margin-top:4px">${SIDES.map((s) => `<span class="chip ${x.side === s ? "on" : ""}" data-act="side" data-b="${base}" data-v="${s}">${s}</span>`).join("")}</div></div>
   </div>
@@ -208,7 +207,7 @@ function renderNow() {
       <h3 style="margin:0">진행 중인 실습 <span class="muted">(${out.length}건)</span></h3>
       ${out.some((e) => status(e).key === "wait") ? `<span class="badge warn">기구 사진을 안 올린 기록 ${out.filter((e) => status(e).key === "wait").length}건</span>` : ""}
     </div>
-    ${out.length ? `<div class="out-now">${out.map((e) => `<a class="btn small" href="#e-${e.id}">${esc(e.who)} · ${fmtDay(e.when)} ${fmtTime(e.when)} · ${esc(e.place)} <span class="badge ${status(e).cls}">${status(e).label}</span></a>`).join("")}</div>`
+    ${out.length ? `<div class="out-now">${out.map((e) => `<a class="btn small" href="#e-${e.id}">${esc(e.who)} · ${fmtDay(e.when)} ${fmtTime(e.when)}${e.cadaverNo ? ` · ${esc(e.cadaverNo)}` : ""} <span class="badge ${status(e).cls}">${status(e).label}</span></a>`).join("")}</div>`
       : `<p class="muted" style="margin:6px 0 0">진행 중인 실습이 없습니다. 보고서까지 다 쓰면 여기서 빠집니다.</p>`}`;
 }
 
@@ -224,8 +223,7 @@ function renderForm() {
     <div class="toolbar" style="margin-top:12px">
       <button class="primary" data-act="register">반출 등록</button>
       <button class="link" data-act="resetDraft">${ask("reset", "입력 지우기", "한 번 더 누르면 지웁니다")}</button>
-    </div>
-    <datalist id="placeList">${[...new Set(S.entries.map((e) => e.place).filter(Boolean))].map((p) => `<option value="${esc(p)}">`).join("")}</datalist>`;
+    </div>`;
 }
 
 function inRange(e) {
@@ -297,6 +295,10 @@ function reportBox(e) {
   </div>`;
 }
 
+function meta(e) {
+  return [e.cadaverNo && `카데바 <b>${esc(e.cadaverNo)}</b>`, e.side && esc(e.side), e.procedure && `술기 <b>${esc(e.procedure)}</b>`]
+    .filter(Boolean).join(" · ");
+}
 function entryCard(e) {
   const st = status(e), editing = UI.editing === e.id;
   return `<div class="card entry" id="e-${e.id}">
@@ -306,7 +308,7 @@ function entryCard(e) {
         <div>
           <span class="who">${esc(e.who)}</span>${e.with ? ` <span class="muted">외 ${esc(e.with)}</span>` : ""}
           <span class="badge ${st.cls}" style="margin-left:6px">${st.label}</span>
-          <div class="meta">장소 <b>${esc(e.place) || "-"}</b>${e.cadaverNo ? ` · 카데바 <b>${esc(e.cadaverNo)}</b>` : ""}${e.side ? ` · ${esc(e.side)}` : ""}${e.procedure ? ` · 술기 <b>${esc(e.procedure)}</b>` : ""}</div>
+          ${meta(e) ? `<div class="meta">${meta(e)}</div>` : ""}
           ${e.memo ? `<div class="meta">${esc(e.memo)}</div>` : ""}
         </div>
         <div class="toolbar no-print">
@@ -366,11 +368,10 @@ bindActions({
     const d = S.draft, miss = [];
     if (!d.when) miss.push("실습 일시를 적어 주세요");
     if (!d.who.trim()) miss.push("실습자를 적어 주세요");
-    if (!d.place.trim()) miss.push("실습 장소를 적어 주세요");
     if (!d.ph.length) miss.push("카데바 반출 사진을 올려 주세요");
     UI.errors = miss;
     if (miss.length) { keepFocus(render); return; }
-    const e = { id: uid(), who: d.who.trim(), with: d.with, when: d.when, place: d.place.trim(), cadaverNo: d.cadaverNo,
+    const e = { id: uid(), who: d.who.trim(), with: d.with, when: d.when, cadaverNo: d.cadaverNo,
       side: d.side, procedure: d.procedure, memo: d.memo, created: localDT(), reportId: "",
       steps: { cadaver: { at: localDT(), ph: d.ph }, inst: { at: "", ph: [] } } };
     S.entries.push(e);
