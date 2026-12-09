@@ -311,8 +311,13 @@ const Shared = (() => {
     }
     if (!meta.ready || !tok()) { setStatus("off", "로그인 필요"); showLogin(); return; }
     cycle();
-    /* 관리자가 역할을 바꿨을 수 있으니 들어올 때 내 정보를 새로 받는다 */
-    call({ op: "me" }).then((r) => { localStorage.setItem(USER, JSON.stringify(r.user)); setStatus(status, lastErr); }).catch(() => {});
+    /* 들어올 때마다 내 정보(관리자가 역할을 바꿨을 수 있다)와 로그인 기간을 새로 받는다.
+       그래서 같은 기기에서 꾸준히 쓰면 다시 로그인할 일이 없다 */
+    call({ op: "me" }).then((r) => {
+      if (r.tok) localStorage.setItem(TOK, r.tok);
+      localStorage.setItem(USER, JSON.stringify(r.user));
+      setStatus(status, lastErr);
+    }).catch(() => {});
     setInterval(() => { if (document.visibilityState === "visible") cycle(); }, POLL_MS);
     addEventListener("focus", cycle);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") cycle(); });

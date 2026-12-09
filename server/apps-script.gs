@@ -14,7 +14,7 @@ const SHEET = "data";
 const FOLDER_NAME = "외과 연구실 홈페이지 사진";
 const CHUNK = 45000;          // 셀 하나에 50,000자까지 들어가므로 그보다 작게 나눠 담는다
 const PREFIX = "~";           // 시트가 값을 숫자·날짜로 바꾸지 않도록 붙이는 표시
-const TOKEN_DAYS = 60;        // 한 번 로그인하면 이 기간 동안 유지된다
+const TOKEN_DAYS = 180;       // 이 기간 동안 한 번도 안 들어오면 다시 로그인한다 (들어올 때마다 새로 연장)
 const ID_RE = /^[a-z0-9_-]{3,20}$/;
 
 function doGet() {
@@ -40,7 +40,7 @@ function route_(req) {
   // 여기부터는 로그인한 회원만
   const me = check_(req.tok);
   if (!me) return { ok: false, error: "auth" };
-  if (op === "me") return { ok: true, user: pub_(me) };
+  if (op === "me") return { ok: true, user: pub_(me), tok: token_(me) };   // 들어올 때마다 로그인 기간을 새로 연장한다
   if (op === "changePw") return changePw_(me, req);
   if (op === "pull") return pull_(Number(req.since) || 0);
   if (op === "push") return push_(req.items || []);
