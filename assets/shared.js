@@ -82,16 +82,22 @@ const Shared = (() => {
     });
     if (!items.length) return;
     setStatus("saving");
-    for (let i = 0; i < items.length; i += 40) await call({ op: "push", items: items.slice(i, i + 40) });
-    Object.entries(next).forEach(([k, h]) => { if (h == null) delete meta.snap[k]; else meta.snap[k] = h; });
+    const denied = [];
+    for (let i = 0; i < items.length; i += 40) {
+      const r = await call({ op: "push", items: items.slice(i, i + 40) });
+      if (r.denied) denied.push(...r.denied);
+    }
+    const no = new Set(denied.map((d) => d.k));
+    Object.entries(next).forEach(([k, h]) => { if (no.has(k)) return; if (h == null) delete meta.snap[k]; else meta.snap[k] = h; });
+    /* 고칠 권한이 없는 기록은 공유 저장소의 내용으로 되돌린다 */
+    if (denied.length) { applyItems(denied, true); toast("다른 사람의 기록은 고칠 수 없어 원래대로 되돌렸습니다."); }
     saveMeta();
   }
 
-  /* 다른 사람이 바꾼 것을 받아 와서 내 기록에 합친다 (아직 못 올린 내 수정은 건드리지 않는다) */
-  async function pull() {
-    const data = await call({ op: "pull", since: meta.rev });
+  /* 받아 온 기록을 내 기록에 합친다. force 가 아니면 아직 못 올린 내 수정은 건드리지 않는다 */
+  function applyItems(items, force) {
     const byStore = {};
-    data.items.forEach((it) => (byStore[mine(it.k)] ||= []).push(it));
+    items.forEach((it) => (byStore[mine(it.k)] ||= []).push(it));
     Object.entries(byStore).forEach(([store, list]) => {
       if (!SHARED_SPEC[store]) return;
       const st = local(store) || {};
@@ -101,7 +107,7 @@ const Shared = (() => {
         const mineH = cur[it.k] === undefined ? undefined : hash(cur[it.k]);
         /* 내 기기에서 고친 뒤 아직 못 올린 것 → 내 것을 나중에 올린다.
            한 번도 공유된 적 없는 내 것(페이지가 처음 만든 기본값)은 공유 기록을 따른다 */
-        if (meta.snap[it.k] !== undefined && mineH !== meta.snap[it.k]) return;
+        if (!force && meta.snap[it.k] !== undefined && mineH !== meta.snap[it.k]) return;
         if (!it.del && cur[it.k] === it.v) { meta.snap[it.k] = hash(it.v); return; }   // 이미 같은 내용
         if (it.del && cur[it.k] === undefined) { delete meta.snap[it.k]; return; }
         const [, f, id] = it.k.split("/");
@@ -124,6 +130,12 @@ const Shared = (() => {
         dispatchEvent(new StorageEvent("storage", { key: "lab:" + store, newValue: raw }));
       }
     });
+  }
+
+  /* 다른 사람이 바꾼 것을 받아 와서 내 기록에 합친다 */
+  async function pull() {
+    const data = await call({ op: "pull", since: meta.rev });
+    applyItems(data.items, false);
     meta.rev = data.rev;
     saveMeta();
   }
@@ -173,6 +185,12 @@ const Shared = (() => {
   const soon = () => { clearTimeout(pushTimer); pushTimer = setTimeout(cycle, 700); };
 
   /* ---------- 화면: 연결 상태 표시, 로그인·회원가입, 내 계정 ---------- */
+  function toast(msg) {
+    const t = document.createElement("div");
+    t.className = "sync-toast"; t.textContent = msg;
+    document.body.append(t);
+    setTimeout(() => t.remove(), 4000);
+  }
   function setStatus(s, msg = "") {
     status = s; lastErr = msg;
     const b = document.getElementById("syncBadge");

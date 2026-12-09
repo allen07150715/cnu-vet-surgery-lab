@@ -43,7 +43,7 @@ function route_(req) {
   if (op === "me") return { ok: true, user: pub_(me), tok: token_(me) };   // 들어올 때마다 로그인 기간을 새로 연장한다
   if (op === "changePw") return changePw_(me, req);
   if (op === "pull") return pull_(Number(req.since) || 0);
-  if (op === "push") return push_(req.items || []);
+  if (op === "push") return push_(me, req.items || []);
   if (op === "putPhoto") return putPhoto_(req.k, req.data);
   if (op === "getPhoto") return getPhoto_(req.k);
   if (op === "delPhoto") return delPhoto_(req.k);
@@ -215,8 +215,22 @@ function pull_(since) {
   return { ok: true, rev: rev, items: items };
 }
 
-// 바뀐 기록을 쓴다. 항목마다 rev 를 하나씩 올려서 다른 사람이 받아 갈 수 있게 한다
-function push_(items) {
+// 졸업요건: 관리자가 아니면 이름이 내 계정 이름과 같은 학생 기록만 고칠 수 있다 (요건 설정·삭제는 관리자만)
+function gradAllowed_(me, it, cur) {
+  if (it.k.indexOf("grad/") !== 0 || me.role === "admin") return true;
+  if (it.k.indexOf("grad/students/") !== 0 || it.del) return false;
+  const nameOf = function (v) { try { return String(JSON.parse(v).name || ""); } catch (e) { return null; } };
+  if (nameOf(it.v) !== me.name) return false;
+  return !cur || cur.del || nameOf(cur.v) === me.name;
+}
+function readRow_(sh, row) {
+  const r = sh.getRange(row, 1, 1, Math.max(4, sh.getLastColumn())).getValues()[0];
+  return r[2] ? { del: true } : { v: String(r.slice(3).join("")).replace(/^~/, "") };
+}
+
+// 바뀐 기록을 쓴다. 항목마다 rev 를 하나씩 올려서 다른 사람이 받아 갈 수 있게 한다.
+// 고칠 수 없는 기록은 쓰지 않고, 지금 저장된 내용을 denied 로 돌려줘 그 기기가 되돌리게 한다
+function push_(me, items) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -227,8 +241,14 @@ function push_(items) {
     const rowOf = {};
     keys.forEach(function (k, i) { rowOf[k] = i + 2; });
     let next = sh.getLastRow() + 1;
+    const denied = [];
     items.forEach(function (it) {
       if (!it || !it.k) return;
+      const cur = rowOf[it.k] && it.k.indexOf("grad/") === 0 ? readRow_(sh, rowOf[it.k]) : null;
+      if (!gradAllowed_(me, it, cur)) {
+        denied.push(cur && !cur.del ? { k: it.k, v: cur.v } : { k: it.k, del: true });
+        return;
+      }
       rev++;
       const chunks = [];
       if (!it.del) {
@@ -246,7 +266,7 @@ function push_(items) {
     });
     props.setProperty("REV", String(rev));
     CacheService.getScriptCache().put("REV", String(rev), 21600);
-    return { ok: true, rev: rev };
+    return { ok: true, rev: rev, denied: denied };
   } finally {
     lock.releaseLock();
   }

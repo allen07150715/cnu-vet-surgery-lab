@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>졸업요건 현황</title>
-<link rel="stylesheet" href="assets/style.css?v=261209o">
-<script src="assets/app.js?v=261209o"></script>
-<script src="assets/shared.js?v=261209o"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209p">
+<script src="assets/app.js?v=261209p"></script>
+<script src="assets/shared.js?v=261209p"></script>
 <style>
   .stage-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 6px; }
   .stage-group .g-label { font-size: .8rem; font-weight: 600; color: var(--navy); }
@@ -22,7 +22,7 @@
       <p>학생별 학회 발표, 학위논문 연구, 케이스 논문 진행 단계를 한눈에 봅니다.</p>
     </div>
     <div class="toolbar no-print">
-      <button class="primary" data-act="addStudent">+ 학생 추가</button>
+      <button class="primary admin-only" data-act="addStudent">+ 학생 추가</button>
       <button data-act="print">인쇄</button>
     </div>
   </div>
@@ -30,7 +30,8 @@
   <div class="notice no-print">
     <span class="local-only">입력한 내용은 지금 쓰는 브라우저에만 저장됩니다.</span>
     <span class="shared-only">기록은 연구실 공유 저장소에 저장되어 연구실 사람들이 함께 보고 고칩니다.</span>
-    졸업 기준이 바뀌면 아래 <b>요건 설정</b>에서 고칠 수 있습니다.
+    <span class="shared-only">각자 <b>자기 기록만</b> 고칠 수 있고, 다른 사람 기록은 볼 수만 있습니다.</span>
+    졸업 기준이 바뀌면 아래 <b>요건 설정</b>에서 고칠 수 있습니다<span class="shared-only"> (관리자만)</span>.
   </div>
 
   <details class="card no-print">
@@ -93,6 +94,13 @@ function newStudent(r = {}) {
 }
 
 let S = Store.get("grad", DEFAULT);
+/* 고칠 수 있는 범위: 관리자는 모두, 다른 사람은 이름이 내 계정 이름과 같은 학생(나)만.
+   요건 설정·학생 추가·삭제는 관리자만 한다. 공유 저장소도 같은 규칙으로 막는다 */
+const ME = () => Shared.user;
+const isAdmin = () => !Shared.on || ME()?.role === "admin";
+const canEdit = (st) => !!st && (isAdmin() || (!!ME() && st.name === ME().name));
+const MANAGE = isAdmin();   // 예전 기록 고치기·명단 반영은 관리자 기기에서만 한다
+if (MANAGE) {
 /* 예전 버전으로 저장돼 있으면 국내·국제 구분을 '학회 발표·포스터' 하나로 합친다 */
 if ((S.settings.version || 0) < 3) {
   const keepConfirmed = S.settings.version === 2;
@@ -155,6 +163,7 @@ rosterStudents().forEach((r) => {
   const st = S.students.find((s) => s.name === r.name);
   if (st && st.degree === "미정") st.degree = r.degree;
 });
+}
 const save = () => { Store.set("grad", S); keepFocus(render); };
 const student = (id) => S.students.find((s) => s.id === id);
 
@@ -184,7 +193,8 @@ const frac = (have, need) => need > 0
 /* ---------- 요건 설정 ---------- */
 function renderSettings() {
   const t = S.settings;
-  document.getElementById("settings").innerHTML = `
+  document.getElementById("settings").innerHTML = `${isAdmin() ? "" : `<p class="notice" style="margin-top:0">요건 설정은 관리자만 바꿀 수 있습니다.</p>`}
+    <fieldset class="plain" ${isAdmin() ? "" : "disabled"}>
     <h3>과정별 필요 건수</h3>
     <table>
       <tr><th>과정</th>${t.presTypes.map((p) => `<th>${esc(p.label)}</th>`).join("")}
@@ -212,7 +222,7 @@ function renderSettings() {
           <button class="link" data-act="delCheck" data-id="${c.id}" title="삭제">✕</button></li>`).join("")}</ul>
         <button class="small" data-act="addCheck">+ 항목 추가</button>
       </div>
-    </div>`;
+    </div></fieldset>`;
 }
 
 /* ---------- 전체 현황 ---------- */
@@ -237,7 +247,7 @@ function renderOverview() {
     ${shown.map((st) => {
       const x = stats(st);
       return `<tr class="clickable ${S.selected === st.id ? "selected" : ""}" data-act="select" data-id="${st.id}">
-        <td><b>${esc(st.name) || "(이름 없음)"}</b></td><td>${st.year}년차</td><td>${esc(st.degree)}${S.settings.needs[st.degree]?.confirmed ? "" : ` <span class="badge warn" title="이 과정의 졸업 기준이 아직 정해지지 않았습니다">기준 미정</span>`}</td>
+        <td><b>${esc(st.name) || "(이름 없음)"}</b>${Shared.on && ME() && st.name === ME().name ? ` <span class="badge ok">나</span>` : ""}</td><td>${st.year}년차</td><td>${esc(st.degree)}${S.settings.needs[st.degree]?.confirmed ? "" : ` <span class="badge warn" title="이 과정의 졸업 기준이 아직 정해지지 않았습니다">기준 미정</span>`}</td>
         ${x.pres.map((p) => `<td>${frac(p.have, p.need)}</td>`).join("")}
         <td>${frac(x.papersDone, x.need.papers)}</td>
         <td data-act="jump" data-id="${st.id}" data-to="thesisCard" title="눌러서 학위논문 연구 단계 보기">${st.thesis.stage >= 0 ? `<span class="badge ${st.thesis.stage === THESIS_STAGES.length - 1 ? "ok" : ""}">${thesisGroupOf(st.thesis.stage)} · ${THESIS_STAGES[st.thesis.stage]}</span>` : `<span class="muted">시작 전</span>`}</td>
@@ -249,7 +259,7 @@ function renderOverview() {
         <td>${bar(x.overall)}<span class="muted">${Math.round(x.overall * 100)}%</span></td></tr>`;
     }).join("")}
   </table></div>
-  <p class="muted no-print">행을 누르면 아래에서 학생별 내용을 고칠 수 있습니다.</p>`;
+  <p class="muted no-print">행을 누르면 아래에서 학생별 내용을 ${isAdmin() ? "고칠" : "볼"} 수 있습니다.${isAdmin() ? "" : " 내 기록(<b>나</b> 표시)만 고칠 수 있습니다."}</p>`;
 }
 
 /* ---------- 학생 상세 ---------- */
@@ -276,20 +286,22 @@ function renderDetail() {
   const box = document.getElementById("detail");
   const st = student(S.selected);
   if (!st) { box.innerHTML = ""; return; }
-  /* 케이스 논문 칸은 처음부터 단계를 눌러 표시할 수 있게 빈 논문 한 편을 둔다 */
-  if (!st.papers.length) st.papers.push(newPaper());
+  const ro = !canEdit(st);
+  /* 케이스 논문 칸은 처음부터 단계를 눌러 표시할 수 있게 빈 논문 한 편을 둔다 (고칠 수 있는 기록만) */
+  if (!st.papers.length && !ro) st.papers.push(newPaper());
   const x = stats(st);
   const base = `students.${st.id}`;
   const multi = S.settings.presTypes.length > 1;
-  box.innerHTML = `
+  box.innerHTML = `${ro ? `<div class="notice no-print">${esc(st.name)} 님의 기록은 볼 수만 있습니다. 본인이나 관리자만 고칠 수 있습니다.</div>` : ""}
+  <fieldset class="plain" ${ro ? "disabled" : ""}>
   <div class="card">
     <div class="row-between">
       <h2>${esc(st.name) || "(이름 없음)"} <span class="muted">· ${st.year}년차 · ${esc(st.degree)}</span></h2>
       <div class="toolbar no-print"><span class="score">${Math.round(x.overall * 100)}%</span>
-        <button class="danger small" data-act="delStudent" data-id="${st.id}">학생 삭제</button></div>
+        ${isAdmin() ? `<button class="danger small" data-act="delStudent" data-id="${st.id}">학생 삭제</button>` : ""}</div>
     </div>
     <div class="grid-3">
-      <label class="field">이름<input type="text" value="${esc(st.name)}" data-bind="${base}.name"></label>
+      <label class="field">이름<input type="text" value="${esc(st.name)}" data-bind="${base}.name" ${isAdmin() ? "" : `disabled title="이름은 관리자만 바꿀 수 있습니다 (계정 이름과 같아야 내 기록으로 인식됩니다)"`}></label>
       <label class="field">과정<select data-bind="${base}.degree">${DEGREES.map((d) => `<option ${d === st.degree ? "selected" : ""}>${d}</option>`).join("")}</select></label>
       <label class="field">입학 학기<input type="text" value="${esc(st.entry)}" placeholder="예: 2025-1" data-bind="${base}.entry"></label>
       <label class="field">연차<select data-bind="${base}.year">${[1, 2, 3, 4, 5].map((y) => `<option value="${y}" ${y == st.year ? "selected" : ""}>${y}년차</option>`).join("")}</select></label>
@@ -354,12 +366,29 @@ function renderDetail() {
       <h3>메모</h3>
       <textarea data-bind="${base}.memo" placeholder="지도교수 코멘트, 다음 목표 등">${esc(st.memo)}</textarea>
     </div>
-  </div>`;
+  </div></fieldset>`;
 }
 
-function render() { renderSettings(); renderOverview(); renderDetail(); }
+function render() {
+  renderSettings(); renderOverview(); renderDetail();
+  document.querySelectorAll(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
+}
 
 bindInputs(() => S, save);
+/* 고칠 수 없는 칸은 화면에서 막지만, 혹시 바뀌어도 저장하기 전에 되돌린다 */
+document.addEventListener("change", (e) => {
+  const b = e.target.dataset?.bind || "";
+  const bad = b.startsWith("settings.") ? !isAdmin() : b.startsWith("students.") ? !canEdit(student(b.split(".")[1])) : false;
+  if (bad) { e.stopImmediatePropagation(); S = Store.get("grad", DEFAULT); keepFocus(render); }
+}, true);
+const ADMIN_ACTS = ["addStudent", "delStudent", "addPresType", "delPresType", "addCheck", "delCheck"];
+const OWN_ACTS = ["addPres", "delPres", "addPaper", "delPaper", "paperStage", "thesisStage"];
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("[data-act]")?.dataset.act;
+  if ((ADMIN_ACTS.includes(a) && !isAdmin()) || (OWN_ACTS.includes(a) && !canEdit(student(S.selected)))) {
+    e.stopImmediatePropagation(); e.preventDefault();
+  }
+}, true);
 bindActions({
   addStudent() {
     const st = newStudent({ year: Number(S.filter) || 1 });
@@ -408,6 +437,8 @@ bindActions({
 });
 /* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
 addEventListener("storage", (e) => { if (e.key === "lab:grad" && e.newValue) { S = Store.get("grad", DEFAULT); keepFocus(render); } });
+/* 처음 들어오면 내 기록을 열어 둔다 */
+if (Shared.on && ME() && !S.selected) S.selected = S.students.find((s) => s.name === ME().name)?.id || null;
 document.addEventListener("DOMContentLoaded", render);
 /* 아무도 아직 저장하지 않았으면 명단으로 만든 기본 기록을 저장해 모두가 같은 기록을 쓰게 한다 */
 Shared.afterSync(() => { if (!localStorage.getItem("lab:grad")) Store.set("grad", S); });
