@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261209m">
-<script src="assets/app.js?v=261209m"></script>
-<script src="assets/cadaver-common.js?v=261209m"></script>
-<script src="assets/photos.js?v=261209m"></script>
-<script src="assets/shared.js?v=261209m"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209n">
+<script src="assets/app.js?v=261209n"></script>
+<script src="assets/cadaver-common.js?v=261209n"></script>
+<script src="assets/photos.js?v=261209n"></script>
+<script src="assets/shared.js?v=261209n"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -175,7 +175,7 @@ function renderList() {
           <td>${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span></td>
           <td><button class="link" data-act="del" data-id="${r.id}" title="삭제">✕</button></td></tr>`; }).join("")}
     </table>` : `<p class="muted">보고서가 없습니다. 실습 물품 반출 기록에서 '보고서 쓰기'를 누르면 여기에 생깁니다.</p>`}
-    <p class="muted" style="margin:8px 0 0">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다. 술기별 횟수와 사람별 기록은 <a href="cadaver-summary.html">카데바 실습 현황</a>에서 봅니다.</p>`;
+    <p class="muted" style="margin:8px 0 0">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다. 술기별 횟수와 사람별 기록은 <a href="cadaver-summary.html">실습 현황</a>에서 봅니다.</p>`;
 }
 
 function renderNav() {
