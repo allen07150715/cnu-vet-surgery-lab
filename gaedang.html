@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개당 인증</title>
+<link rel="stylesheet" href="assets/style.css?v=261209e">
+<script src="assets/app.js?v=261209e"></script>
+<script src="assets/photos.js?v=261209e"></script>
+<script src="assets/shared.js?v=261209e"></script>
+<style>
+  .cal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .cal-head h2 { margin: 0 6px; min-width: 130px; text-align: center; }
+  .cal-head .spacer { flex: 1; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .cal .dow { padding: 6px 0; text-align: center; font-size: .82rem; font-weight: 600; color: var(--muted); background: #f3f5f8;
+    border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .cal .dow.sun, .day.sun .num { color: #c0392b; }
+  .cal .dow.sat, .day.sat .num { color: #2c5aa0; }
+  .day { min-height: 112px; padding: 6px 7px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    cursor: pointer; display: flex; flex-direction: column; gap: 4px; background: #fff; min-width: 0; }
+  .day:hover { background: #f6f9fb; }
+  .day.other { background: #fafbfc; }
+  .day.other .num { opacity: .45; }
+  .day .num { font-weight: 700; font-size: .95rem; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; }
+  .day.today .num { background: var(--navy); color: #fff; }
+  .day.sel { outline: 3px solid var(--teal); outline-offset: -3px; background: var(--teal-soft); }
+  .day .who { font-size: .8rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slots { display: flex; gap: 4px; flex-wrap: wrap; margin-top: auto; }
+  .slot-tag { font-size: .72rem; padding: 1px 7px; border-radius: 99px; white-space: nowrap; background: #eceff3; color: #8a96a3; }
+  .slot-tag.ok { background: var(--teal-soft); color: #1b6b61; font-weight: 600; }
+  .slot-tag.miss { background: #fbe9e7; color: #b3473e; }
+  @media (max-width: 700px) {
+    .day { min-height: 64px; padding: 3px; gap: 2px; align-items: center; }
+    .day .num { width: 22px; height: 22px; font-size: .82rem; }
+    .day .who { display: none; }
+    .slots { flex-direction: column; gap: 2px; align-items: stretch; width: 100%; }
+    .slot-tag { font-size: .64rem; padding: 0 2px; text-align: center; }
+  }
+
+  .slot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .slot-grid { grid-template-columns: 1fr; } }
+  .slot-card { border: 1px solid var(--line); border-radius: 8px; padding: 14px; background: #fafbfc; }
+  .slot-card h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+  .shot { position: relative; border-radius: 8px; overflow: hidden; background: #eceff3; aspect-ratio: 4 / 3; margin-bottom: 8px; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+  .shot .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; }
+  .shot-meta { font-size: .85rem; color: var(--muted); margin: 0 0 8px; }
+  .shot-meta b { color: var(--text); }
+
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 120px;
+    border: 2px dashed #c9d2dc; border-radius: 8px; color: var(--muted); font-size: .85rem; text-align: center; cursor: pointer; padding: 8px; background: #fff; }
+  .drop:hover, .drop.over { border-color: var(--teal); color: #1b6b61; background: var(--teal-soft); }
+  .drop svg { opacity: .7; }
+  .drop input, .pick-touch input { display: none; }
+  .pick-touch { flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 2px dashed #c9d2dc; border-radius: 8px; background: #fff; }
+  .pick-touch .btn { flex: 1 1 120px; justify-content: center; text-align: center; padding: 12px 8px; white-space: nowrap; }
+  .busy { font-size: .85rem; color: #1b6b61; margin: 6px 0 0; }
+  .lightbox { position: fixed; inset: 0; background: rgba(10, 20, 30, .85); display: flex; align-items: center; justify-content: center; z-index: 50; cursor: zoom-out; }
+  .lightbox img { max-width: 94vw; max-height: 90vh; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>개당 인증</h1>
+      <p>날짜를 누르고, 그날 개당자가 오전·오후 인증 사진을 올립니다.</p>
+    </div>
+  </div>
+
+  <div class="card" id="calCard"></div>
+  <div class="card" id="dayCard"></div>
+  <div id="lightbox"></div>
+</main>
+
+<script>
+const SLOTS = [{ k: "am", label: "오전" }, { k: "pm", label: "오후" }];
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+const CAMERA = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
+const CAMERA_SM = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
+
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const dayLabel = (s) => { const [y, m, d] = s.split("-").map(Number); return `${m}월 ${d}일 (${DOW[new Date(y, m - 1, d).getDay()]})`; };
+
+/* 기록: 날짜·오전/오후마다 하나 ({id:"2026-12-09:am", date, slot, who, at, pid}).
+   오전과 오후를 따로 두어 두 사람이 같은 날 올려도 서로 덮어쓰지 않는다.
+   me·month·sel 은 이 기기에서만 쓰는 값이라 공유되지 않는다. */
+const DANG_DEFAULT = { shots: [], me: "", month: "", sel: "" };
+let S = Store.get("dang", DANG_DEFAULT);
+S.month ||= ymd(new Date()).slice(0, 7);
+S.sel ||= ymd(new Date());
+const UI = { armed: null, busy: {}, box: null, draft: {} };
+const PH = {};   // 사진 key → 사진 (화면에 보여줄 때 쓰는 임시 보관)
+
+const shot = (date, slot) => S.shots.find((x) => x.id === `${date}:${slot}`);
+const photoKey = (x) => `dang:${x.id}:${x.pid}`;
+const save = () => { Store.set("dang", S); keepFocus(render); };
+
+function armed(key) {
+  if (UI.armed === key) { UI.armed = null; return true; }
+  UI.armed = key;
+  clearTimeout(UI.armT);
+  UI.armT = setTimeout(() => { UI.armed = null; keepFocus(render); }, 4000);
+  keepFocus(render);
+  return false;
+}
+const ask = (key, normal, sure) => (UI.armed === key ? sure : normal);
+
+/* ---------- 달력 ---------- */
+function renderCal() {
+  const [y, m] = S.month.split("-").map(Number);
+  const first = new Date(y, m - 1, 1);
+  const start = new Date(y, m - 1, 1 - first.getDay());
+  const weeks = Math.ceil((first.getDay() + new Date(y, m, 0).getDate()) / 7);
+  const today = ymd(new Date());
+  /* 빠진 날 표시는 처음 기록이 생긴 날부터 (그 전 날짜는 비워 둔다) */
+  const since = S.shots.reduce((a, x) => (x.date < a ? x.date : a), today);
+  let cells = "";
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const s = ymd(d), past = s < today;
+    const got = SLOTS.map((sl) => shot(s, sl.k));
+    const names = [...new Set(got.filter(Boolean).map((x) => x.who).filter(Boolean))];
+    const tags = SLOTS.map((sl, j) => got[j] ? `<span class="slot-tag ok">${sl.label} ✓</span>`
+      : (past && s >= since) || (s === today && sl.k === "am" && new Date().getHours() >= 12) ? `<span class="slot-tag miss">${sl.label}</span>`
+      : s === today ? `<span class="slot-tag">${sl.label}</span>` : "").join("");
+    cells += `<div class="day ${d.getMonth() !== m - 1 ? "other" : ""} ${s === today ? "today" : ""} ${s === S.sel ? "sel" : ""} ${d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""}"
+      data-act="pick" data-d="${s}" title="${dayLabel(s)}">
+      <span class="num">${d.getDate()}</span>
+      ${names.length ? `<span class="who">${names.map(esc).join(", ")}</span>` : ""}
+      <div class="slots">${tags}</div></div>`;
+  }
+  const inMonth = S.shots.filter((x) => x.date.startsWith(S.month));
+  document.getElementById("calCard").innerHTML = `
+    <div class="cal-head">
+      <button class="small" data-act="month" data-v="-1" title="이전 달">◀</button>
+      <h2>${y}년 ${m}월</h2>
+      <button class="small" data-act="month" data-v="1" title="다음 달">▶</button>
+      <button class="small" data-act="goToday">오늘</button>
+      <span class="spacer"></span>
+      <span class="muted">이번 달 인증 · 오전 ${inMonth.filter((x) => x.slot === "am").length}회 · 오후 ${inMonth.filter((x) => x.slot === "pm").length}회</span>
+    </div>
+    <div class="cal">${DOW.map((w, i) => `<div class="dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</div>`).join("")}${cells}</div>
+    <p class="muted" style="margin:8px 0 0"><span class="slot-tag ok">오전 ✓</span> 사진 올림 · <span class="slot-tag miss">오전</span> 지난 시간인데 사진 없음</p>`;
+}
+
+/* ---------- 고른 날짜 ---------- */
+function pickBox(key, label) {
+  return `<label class="drop only-mouse" data-drop="${key}">${CAMERA}<span>${label} 인증 사진 올리기</span><span style="font-size:.74rem">누르거나 사진을 끌어다 놓기</span>
+    <input type="file" accept="image/*" data-up="${key}"></label>
+  <div class="pick-touch only-touch">
+    <label class="btn primary">${CAMERA_SM} 카메라로 찍기<input type="file" accept="image/*" capture="environment" data-up="${key}"></label>
+    <label class="btn">앨범에서 고르기<input type="file" accept="image/*" data-up="${key}"></label>
+  </div>`;
+}
+
+function slotCard(date, sl) {
+  const x = shot(date, sl.k), key = `${date}:${sl.k}`;
+  const name = UI.draft[key] ?? (x ? x.who : S.me);
+  const busy = UI.busy[key];
+  return `<div class="slot-card">
+    <h3>${sl.label} ${x ? `<span class="badge ok">인증 완료</span>` : `<span class="badge">아직 없음</span>`}</h3>
+    ${x ? `<div class="shot">${PH[photoKey(x)] ? `<img src="${PH[photoKey(x)]}" alt="${sl.label} 인증 사진" data-act="zoom" data-k="${photoKey(x)}">`
+        : `<span class="loading">${PH[photoKey(x)] === null ? "사진을 불러오지 못했습니다" : "사진 불러오는 중…"}</span>`}</div>
+      <p class="shot-meta"><b>${esc(x.who) || "이름 없음"}</b> · ${esc(x.at)} 올림</p>` : ""}
+    <label class="field">개당자${memberInput(`draft.${key}`, name, "이름 선택 또는 입력")}</label>
+    ${busy ? `<p class="busy">사진을 올리는 중입니다…</p>` : pickBox(key, sl.label)}
+    ${x ? `<div class="toolbar" style="margin-top:8px">
+      <span class="muted" style="font-size:.8rem">새로 올리면 지금 사진을 바꿉니다.</span>
+      <button class="small link" data-act="delShot" data-k="${key}">${ask(`del:${key}`, "사진 지우기", "한 번 더 누르면 지웁니다")}</button></div>` : ""}
+  </div>`;
+}
+
+function renderDay() {
+  const d = S.sel;
+  document.getElementById("dayCard").innerHTML = `
+    <div class="row-between">
+      <h2 style="margin:0">${dayLabel(d)}${d === ymd(new Date()) ? ` <span class="badge ok">오늘</span>` : ""}</h2>
+    </div>
+    <p class="muted" style="margin:4px 0 12px">개당자 이름을 고르고 사진을 올리면 바로 저장됩니다. 고른 이름은 다음에도 그대로 채워집니다.</p>
+    <div class="slot-grid">${SLOTS.map((sl) => slotCard(d, sl)).join("")}</div>`;
+}
+
+function renderBox() {
+  document.getElementById("lightbox").innerHTML = UI.box ? `<div class="lightbox" data-act="closeBox"><img src="${PH[UI.box] || ""}" alt=""></div>` : "";
+}
+
+function render() { renderCal(); renderDay(); renderBox(); }
+
+/* 고른 날짜의 사진을 불러온다 (이 기기에 없으면 공유 저장소에서) */
+async function loadPhotos() {
+  const want = SLOTS.map((sl) => shot(S.sel, sl.k)).filter((x) => x && !(photoKey(x) in PH));
+  if (!want.length) return;
+  for (const x of want) PH[photoKey(x)] = (await PhotoDB.get(photoKey(x))) || null;
+  keepFocus(render);
+}
+
+async function upload(key, files) {
+  const f = [...files].find((f) => f.type.startsWith("image/"));
+  if (!f) return alert("사진 파일(JPG, PNG)만 올릴 수 있습니다.");
+  const [date, slot] = key.split(":");
+  const who = String(UI.draft[key] ?? (shot(date, slot)?.who || S.me) ?? "").trim();
+  if (!who) { alert("개당자 이름을 먼저 골라 주세요."); document.querySelector(`[data-bind="draft.${CSS.escape(key)}"]`)?.focus(); return; }
+  UI.busy[key] = true; keepFocus(render);
+  try {
+    const data = await compressImage(f);
+    const old = shot(date, slot);
+    const x = { id: key, date, slot, who, at: `${ymd(new Date()).slice(5).replace("-", "/")} ${nowHM()}`, pid: uid() };
+    await PhotoDB.set(photoKey(x), data);   // 사진을 먼저 올려야 다른 사람이 기록을 받자마자 사진도 볼 수 있다
+    PH[photoKey(x)] = data;
+    S.shots = S.shots.filter((s) => s.id !== key);
+    S.shots.push(x);
+    S.me = who;
+    delete UI.draft[key];
+    if (old) PhotoDB.set(photoKey(old), null);
+  } catch (e) {
+    alert("사진을 읽지 못했습니다. 아이폰 HEIC 사진이면 JPG로 바꿔서 올려 주세요.");
+  }
+  delete UI.busy[key];
+  save();
+}
+
+/* 이름 칸은 S 가 아니라 UI.draft 에 담는다 (사진을 올릴 때 기록에 들어간다) */
+document.addEventListener("change", (e) => {
+  const b = e.target.dataset?.bind;
+  if (b && b.startsWith("draft.")) {
+    const key = b.slice(6), v = e.target.value;
+    UI.draft[key] = v;
+    const x = shot(...key.split(":"));
+    if (x && v.trim() && v.trim() !== x.who) { x.who = v.trim(); S.me = x.who; delete UI.draft[key]; save(); }   // 올린 뒤 이름만 고치기
+  }
+  const t = e.target.dataset?.up;
+  if (t) { upload(t, e.target.files); e.target.value = ""; }
+});
+document.addEventListener("dragover", (e) => { const d = e.target.closest?.(".drop"); if (d) { e.preventDefault(); d.classList.add("over"); } });
+document.addEventListener("dragleave", (e) => e.target.closest?.(".drop")?.classList.remove("over"));
+document.addEventListener("drop", (e) => {
+  const d = e.target.closest?.(".drop");
+  if (!d) return;
+  e.preventDefault(); d.classList.remove("over");
+  upload(d.dataset.drop, e.dataTransfer.files);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && UI.box) { UI.box = null; renderBox(); } });
+
+bindActions({
+  pick(d) {
+    S.sel = d.d; UI.armed = null;
+    if (!d.d.startsWith(S.month)) S.month = d.d.slice(0, 7);
+    save(); loadPhotos();
+    if (matchMedia("(max-width: 700px)").matches) document.getElementById("dayCard").scrollIntoView({ behavior: "smooth" });
+  },
+  month(d) {
+    const [y, m] = S.month.split("-").map(Number);
+    S.month = ymd(new Date(y, m - 1 + Number(d.v), 1)).slice(0, 7); save();
+  },
+  goToday() { S.sel = ymd(new Date()); S.month = S.sel.slice(0, 7); save(); loadPhotos(); },
+  delShot(d) {
+    if (!armed(`del:${d.k}`)) return;
+    const x = S.shots.find((s) => s.id === d.k);
+    if (x) PhotoDB.set(photoKey(x), null);
+    S.shots = S.shots.filter((s) => s.id !== d.k);
+    save();
+  },
+  zoom(d) { UI.box = d.k; renderBox(); },
+  closeBox() { UI.box = null; renderBox(); },
+});
+
+/* 다른 사람이 올린 기록을 받아 오면 다시 그린다 (이 기기에서만 쓰는 값은 그대로 둔다) */
+addEventListener("storage", (e) => {
+  if (e.key !== "lab:dang" || !e.newValue) return;
+  const keep = { me: S.me, month: S.month, sel: S.sel };
+  S = Object.assign(Store.get("dang", DANG_DEFAULT), keep);
+  keepFocus(render); loadPhotos();
+});
+document.addEventListener("DOMContentLoaded", () => { render(); loadPhotos(); });
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@ const SHARED_SPEC = {
   preop: { lists: ["lists", "presets", "roomPresets"], docs: ["catalog", "confirmTemplate"] },
   cadaver: { lists: ["reports"], docs: [] },
   checkout: { lists: ["entries"], docs: [] },
+  dang: { lists: ["shots"], docs: [] },
 };
 
 const Shared = (() => {
