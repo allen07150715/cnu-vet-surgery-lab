@@ -11,8 +11,8 @@ const SHARED_SPEC = {
   preop: { lists: ["lists", "presets", "roomPresets"], docs: ["catalog", "confirmTemplate"] },
   cadaver: { lists: ["reports"], docs: [] },
   checkout: { lists: ["entries"], docs: [] },
-  dang: { lists: ["shots"], docs: [] },
-  todang: { lists: ["shots"], docs: [] },
+  dang: { lists: ["shots", "notices"], docs: [] },
+  todang: { lists: ["shots", "notices"], docs: [] },
   ward: { lists: ["items"], docs: [] },
   oxygen: { lists: ["items"], docs: [] },
 };

@@ -13,12 +13,14 @@ const dayLabel = (s) => { const [y, m, d] = s.split("-").map(Number); return `${
 /* 기록: 날짜·시간대마다 하나 ({id:"2026-12-09:am", date, slot, who, at, pid}).
    오전과 오후를 따로 두어 두 사람이 같은 날 올려도 서로 덮어쓰지 않는다.
    me·month·sel 은 이 기기에서만 쓰는 값이라 공유되지 않는다. */
-const DUTY_DEFAULT = { shots: [], me: "", month: "", sel: "" };
+const DUTY_DEFAULT = { shots: [], notices: [], me: "", month: "", sel: "" };
 let S = Store.get(DUTY.store, DUTY_DEFAULT);
 S.month ||= ymd(new Date()).slice(0, 7);
 S.sel ||= ymd(new Date());
 S.me ||= Shared.user?.name || "";   // 처음에는 로그인한 사람 이름으로 채운다
-const UI = { armed: null, busy: {}, box: null, draft: {}, zip: null };
+S.notices ||= [];
+const UI = { armed: null, busy: {}, box: null, draft: {}, zip: null,
+  noteOpen: false, noteText: "", notePin: false, noteEdit: null, noteEditText: "", noteMore: false };
 const PH = {};   // 사진 key → 사진 (화면에 보여줄 때 쓰는 임시 보관)
 
 const shot = (date, slot) => S.shots.find((x) => x.id === `${date}:${slot}`);
@@ -121,7 +123,51 @@ function renderBox() {
   document.getElementById("lightbox").innerHTML = UI.box ? `<div class="lightbox" data-act="closeBox"><img src="${PH[UI.box] || ""}" alt=""></div>` : "";
 }
 
-function render() { renderCal(); renderDay(); renderBox(); }
+/* ---------- 공지사항 ---------- */
+/* 공지 한 건: {id, at, who, whoId, text, pin, edited}. 쓴 사람과 관리자만 고치거나 지울 수 있다 */
+const NOTE_SHOW = 3;
+const meUser = () => Shared.user;
+const canNote = (n) => !Shared.on || meUser()?.role === "admin" || (!!n.whoId && n.whoId === meUser()?.id);
+const when = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const linkify = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+function renderNotice() {
+  const list = [...S.notices].sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || String(b.at).localeCompare(String(a.at)));
+  const shown = UI.noteMore ? list : list.slice(0, NOTE_SHOW);
+  document.getElementById("noticeCard").innerHTML = `
+    <div class="row-between"><h2 style="margin:0">${DUTY.name} 공지사항 <span class="muted" style="font-size:.9rem;font-weight:400">${list.length ? `${list.length}건` : ""}</span></h2>
+      ${UI.noteOpen ? "" : `<button class="primary small" data-act="noteOpen">+ 공지 쓰기</button>`}</div>
+    ${UI.noteOpen ? `<div class="note-form">
+      <textarea id="noteText" rows="3" placeholder="${DUTY.name} 관련 공지를 적어 주세요 (예: 이번 주 ${DUTY.name} 바뀐 사람, 주의할 점)">${esc(UI.noteText)}</textarea>
+      <div class="toolbar" style="margin-top:8px">
+        <label class="toolbar"><input type="checkbox" id="notePin" ${UI.notePin ? "checked" : ""}> 맨 위에 고정</label>
+        <span class="spacer" style="flex:1"></span>
+        <button class="small" data-act="noteCancel">취소</button>
+        <button class="primary small" data-act="notePost">올리기</button></div></div>` : ""}
+    ${list.length ? `<ul class="note-list">${shown.map((n) => noteItem(n)).join("")}</ul>
+      ${list.length > NOTE_SHOW ? `<button class="link" data-act="noteMore">${UI.noteMore ? "접기" : `이전 공지 ${list.length - NOTE_SHOW}건 더 보기`}</button>` : ""}`
+      : UI.noteOpen ? "" : `<p class="muted" style="margin:8px 0 0">아직 공지가 없습니다.</p>`}`;
+}
+function noteItem(n) {
+  const mine = canNote(n), editing = UI.noteEdit === n.id;
+  return `<li class="note ${n.pin ? "pin" : ""}">
+    <div class="note-meta">${n.pin ? `<span class="badge ok">고정</span> ` : ""}<b>${esc(n.who || "이름 없음")}</b> · ${when(n.at)}${n.edited ? " · 수정됨" : ""}
+      ${mine && !editing ? `<span class="note-acts">
+        <button class="link" data-act="notePinToggle" data-id="${n.id}">${n.pin ? "고정 해제" : "고정"}</button>
+        <button class="link" data-act="noteEditStart" data-id="${n.id}">수정</button>
+        <button class="link danger-text" data-act="noteDel" data-id="${n.id}">${ask(`note:${n.id}`, "삭제", "한 번 더 누르면 삭제")}</button></span>` : ""}</div>
+    ${editing ? `<textarea id="noteEditText" rows="3">${esc(UI.noteEditText)}</textarea>
+      <div class="toolbar" style="margin-top:6px"><button class="small" data-act="noteEditCancel">취소</button>
+        <button class="primary small" data-act="noteEditSave" data-id="${n.id}">저장</button></div>`
+      : `<div class="note-text">${linkify(n.text)}</div>`}
+  </li>`;
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id === "noteText") UI.noteText = e.target.value;
+  if (e.target.id === "noteEditText") UI.noteEditText = e.target.value;
+});
+document.addEventListener("change", (e) => { if (e.target.id === "notePin") UI.notePin = e.target.checked; });
+
+function render() { renderNotice(); renderCal(); renderDay(); renderBox(); }
 
 /* 고른 날짜의 사진을 불러온다 (이 기기에 없으면 공유 저장소에서) */
 async function loadPhotos() {
@@ -273,6 +319,31 @@ bindActions({
     save();
   },
   zipMonth() { zipMonth(); },
+  noteOpen() { UI.noteOpen = true; keepFocus(render); document.getElementById("noteText")?.focus(); },
+  noteCancel() { UI.noteOpen = false; UI.noteText = ""; UI.notePin = false; keepFocus(render); },
+  notePost() {
+    const text = UI.noteText.trim();
+    if (!text) { document.getElementById("noteText")?.focus(); return; }
+    const u = meUser();
+    S.notices.push({ id: uid(), at: new Date().toISOString(), who: u?.name || S.me || "", whoId: u?.id || "", text, pin: UI.notePin });
+    UI.noteOpen = false; UI.noteText = ""; UI.notePin = false;
+    document.activeElement?.blur(); save();
+  },
+  noteMore() { UI.noteMore = !UI.noteMore; keepFocus(render); },
+  notePinToggle(d) { const n = S.notices.find((x) => x.id === d.id); if (n && canNote(n)) { n.pin = !n.pin; save(); } },
+  noteEditStart(d) { const n = S.notices.find((x) => x.id === d.id); if (!n || !canNote(n)) return; UI.noteEdit = n.id; UI.noteEditText = n.text; keepFocus(render); document.getElementById("noteEditText")?.focus(); },
+  noteEditCancel() { UI.noteEdit = null; keepFocus(render); },
+  noteEditSave(d) {
+    const n = S.notices.find((x) => x.id === d.id), text = UI.noteEditText.trim();
+    if (!n || !canNote(n) || !text) return;
+    if (text !== n.text) { n.text = text; n.edited = new Date().toISOString(); }
+    UI.noteEdit = null; document.activeElement?.blur(); save();
+  },
+  noteDel(d) {
+    const n = S.notices.find((x) => x.id === d.id);
+    if (!n || !canNote(n) || !armed(`note:${d.id}`)) return;
+    S.notices = S.notices.filter((x) => x.id !== d.id); save();
+  },
   zoom(d) { UI.box = d.k; renderBox(); },
   closeBox() { UI.box = null; renderBox(); },
 });
