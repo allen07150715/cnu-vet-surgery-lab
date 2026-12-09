@@ -116,12 +116,13 @@ const ANDROID = /Android/.test(UA);
 const INAPP = [["KAKAOTALK", "카카오톡"], ["NAVER.inapp", "네이버 앱"], ["Instagram", "인스타그램"], ["FBAN|FBAV", "페이스북"],
   ["Line/", "라인"], ["DaumApps", "다음 앱"], ["Whale/.*Mobile.*inapp", "웨일 앱"]].find(([re]) => new RegExp(re).test(UA));
 const HERE = location.href.split("#")[0].split("?")[0];
+const SHORT = "https://is.gd/cnuvetapp";   // 다른 사람에게 보낼 짧은 링크 (이 페이지로 연결)
 const show = (id) => document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", p.id === id));
 document.querySelectorAll("[data-show]").forEach((c) => c.addEventListener("click", () => show(c.dataset.show)));
 
-document.getElementById("shareUrl").value = HERE;
+document.getElementById("shareUrl").value = SHORT;
 document.getElementById("copyBtn").onclick = async () => {
-  try { await navigator.clipboard.writeText(HERE); } catch (e) { const i = document.getElementById("shareUrl"); i.select(); document.execCommand("copy"); }
+  try { await navigator.clipboard.writeText(SHORT); } catch (e) { const i = document.getElementById("shareUrl"); i.select(); document.execCommand("copy"); }
   document.getElementById("copyBtn").textContent = "복사됨";
 };
 
