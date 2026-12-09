@@ -63,3 +63,16 @@
 .note-acts .link { font-size: .82rem; }
 .note-text { margin-top: 4px; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
 .danger-text { color: var(--red) !important; }
+
+/* 한 시간대에 여러 장 */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.thumb { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #eceff3; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+.thumb .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .72rem; text-align: center; }
+.thumb-del { position: absolute; top: 3px; right: 3px; border: 0; border-radius: 99px; background: rgba(20, 30, 40, .6); color: #fff;
+  font-size: .72rem; padding: 2px 7px; cursor: pointer; line-height: 1.4; }
+.thumb-del:hover { background: var(--red); }
+.lb-nav { position: absolute; top: 50%; transform: translateY(-50%); border: 0; background: rgba(255, 255, 255, .2); color: #fff;
+  font-size: 2.4rem; width: 52px; height: 72px; border-radius: 8px; cursor: pointer; }
+.lb-nav.prev { left: 10px; } .lb-nav.next { right: 10px; }
+.lb-count { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); color: #fff; font-size: .9rem; background: rgba(0, 0, 0, .4); padding: 3px 10px; border-radius: 99px; }

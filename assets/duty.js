@@ -23,12 +23,17 @@ const UI = { armed: null, busy: {}, box: null, draft: {}, zip: null,
   noteOpen: false, noteText: "", notePin: false, noteEdit: null, noteEditText: "", noteMore: false };
 const PH = {};   // 사진 key → 사진 (화면에 보여줄 때 쓰는 임시 보관)
 
-const shot = (date, slot) => S.shots.find((x) => x.id === `${date}:${slot}`);
+/* 한 시간대에 사진을 여러 장 올릴 수 있다: 사진 한 장이 기록 하나 (id "날짜:시간대:사진id").
+   예전 기록(id "날짜:시간대", 한 장)도 그대로 같은 시간대 사진으로 본다 */
+const shotsOf = (date, slot) => S.shots.filter((x) => x.date === date && x.slot === slot)
+  .sort((a, b) => String(a.t || a.at).localeCompare(String(b.t || b.at)));
+const shot = (date, slot) => shotsOf(date, slot)[0];
+const UP_AT_ONCE = 3;   // 동시에 올리는 사진 수
 const photoKey = (x) => `${DUTY.store}:${x.id}:${x.pid}`;
 const slotLabel = (k) => SLOTS.find((sl) => sl.k === k)?.label || k;
 const safe = (t) => String(t || "").replace(/[\\/:*?"<>|]/g, "_").trim();
 /* 내려받는 파일 이름: 개당_2026-12-09_오전_김영진.jpg (토당은 시간대 없이) */
-const fileName = (x) => [DUTY.name, x.date, ONE ? "" : slotLabel(x.slot), safe(x.who)].filter(Boolean).join("_") + ".jpg";
+const fileName = (x, n) => [DUTY.name, x.date, ONE ? "" : slotLabel(x.slot), safe(x.who), n ? String(n) : ""].filter(Boolean).join("_") + ".jpg";
 const save = () => { Store.set(DUTY.store, S); keepFocus(render); };
 
 function armed(key) {
@@ -55,8 +60,9 @@ function renderCal() {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const s = ymd(d), past = s < today;
     const got = SLOTS.map((sl) => shot(s, sl.k));
-    const names = [...new Set(got.filter(Boolean).map((x) => x.who).filter(Boolean))];
-    const tags = SLOTS.map((sl, j) => got[j] ? `<span class="slot-tag ok">${sl.label} ✓</span>`
+    const names = [...new Set(S.shots.filter((x) => x.date === s).map((x) => x.who).filter(Boolean))];
+    const cnt = SLOTS.map((sl) => shotsOf(s, sl.k).length);
+    const tags = SLOTS.map((sl, j) => got[j] ? `<span class="slot-tag ok" title="${cnt[j]}장">${sl.label} ✓${cnt[j] > 1 ? cnt[j] : ""}</span>`
       : (past && s >= since) || (s === today && sl.k === "am" && new Date().getHours() >= 12) ? `<span class="slot-tag miss">${sl.label}</span>`
       : s === today ? `<span class="slot-tag">${sl.label}</span>` : "").join("");
     cells += `<div class="day ${d.getMonth() !== m - 1 ? "other" : ""} ${s === today ? "today" : ""} ${s === S.sel ? "sel" : ""} ${d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""}"
@@ -73,7 +79,7 @@ function renderCal() {
       <button class="small" data-act="month" data-v="1" title="다음 달">▶</button>
       <button class="small" data-act="goToday">오늘</button>
       <span class="spacer"></span>
-      <span class="muted">이번 달 인증 · ${SLOTS.map((sl) => `${ONE ? "" : sl.label + " "}${inMonth.filter((x) => x.slot === sl.k).length}회`).join(" · ")}</span>
+      <span class="muted">이번 달 인증 · ${SLOTS.map((sl) => `${ONE ? "" : sl.label + " "}${new Set(inMonth.filter((x) => x.slot === sl.k).map((x) => x.date)).size}회`).join(" · ")} · 사진 ${inMonth.length}장</span>
       ${UI.zip ? `<span class="badge ok">${esc(UI.zip)}</span>`
         : `<button class="small" data-act="zipMonth" ${inMonth.length ? "" : "disabled"} title="이번 달 사진을 날짜별 폴더로 묶어 내려받기">⬇ ${m}월 사진 전체 내려받기</button>`}
     </div>
@@ -83,29 +89,30 @@ function renderCal() {
 
 /* ---------- 고른 날짜 ---------- */
 function pickBox(key, label) {
-  return `<label class="drop only-mouse" data-drop="${key}">${CAMERA}<span>${ONE ? "" : label + " "}인증 사진 올리기</span><span style="font-size:.74rem">누르거나 사진을 끌어다 놓기</span>
-    <input type="file" accept="image/*" data-up="${key}"></label>
+  return `<label class="drop only-mouse" data-drop="${key}">${CAMERA}<span>${ONE ? "" : label + " "}인증 사진 올리기</span><span style="font-size:.74rem">누르거나 사진을 끌어다 놓기 · 여러 장 한 번에</span>
+    <input type="file" accept="image/*" multiple data-up="${key}"></label>
   <div class="pick-touch only-touch">
     <label class="btn primary">${CAMERA_SM} 카메라로 찍기<input type="file" accept="image/*" capture="environment" data-up="${key}"></label>
-    <label class="btn">앨범에서 고르기<input type="file" accept="image/*" data-up="${key}"></label>
+    <label class="btn">앨범에서 여러 장 고르기<input type="file" accept="image/*" multiple data-up="${key}"></label>
   </div>`;
 }
 
 function slotCard(date, sl) {
-  const x = shot(date, sl.k), key = `${date}:${sl.k}`;
+  const list = shotsOf(date, sl.k), x = list[0], key = `${date}:${sl.k}`;
   const name = UI.draft[key] ?? (x ? x.who : S.me);
   const busy = UI.busy[key];
+  const who = [...new Set(list.map((y) => y.who).filter(Boolean))];
   return `<div class="slot-card">
-    <h3>${ONE ? "" : sl.label} ${x ? `<span class="badge ok">인증 완료</span>` : `<span class="badge">아직 없음</span>`}</h3>
-    ${x ? `<div class="shot">${PH[photoKey(x)] ? `<img src="${PH[photoKey(x)]}" alt="${sl.label} 인증 사진" data-act="zoom" data-k="${photoKey(x)}">`
-        : `<span class="loading">${PH[photoKey(x)] === null ? "사진을 불러오지 못했습니다" : "사진 불러오는 중…"}</span>`}</div>
-      <p class="shot-meta"><b>${esc(x.who) || "이름 없음"}</b> · ${esc(x.at)} 올림
-        ${PH[photoKey(x)] ? ` · <a href="${PH[photoKey(x)]}" download="${esc(fileName(x))}">⬇ 사진 내려받기</a>` : ""}</p>` : ""}
+    <h3>${ONE ? "" : sl.label} ${x ? `<span class="badge ok">인증 완료 · ${list.length}장</span>` : `<span class="badge">아직 없음</span>`}</h3>
+    ${list.length ? `<div class="thumbs">${list.map((y, n) => { const k = photoKey(y), src = PH[k];
+      return `<div class="thumb">${src ? `<img src="${src}" alt="${sl.label} 인증 사진 ${n + 1}" data-act="zoom" data-k="${k}" data-g="${key}">`
+          : `<span class="loading">${src === null ? "불러오지 못함" : "불러오는 중…"}</span>`}
+        <button class="thumb-del" data-act="delShot" data-k="${y.id}" title="이 사진 지우기">${ask(`del:${y.id}`, "✕", "지울까요?")}</button></div>`; }).join("")}</div>
+      <p class="shot-meta"><b>${who.map(esc).join(", ") || "이름 없음"}</b> · ${esc(list[list.length - 1].at)} 마지막으로 올림
+        ${list.some((y) => PH[photoKey(y)]) ? ` · <button class="link" data-act="zipSlot" data-k="${key}">⬇ 이 ${ONE ? "날" : "시간대"} 사진 ${list.length > 1 ? "모두 " : ""}내려받기</button>` : ""}</p>` : ""}
     <label class="field">${DUTY.name}자${memberInput(`draft.${key}`, name, "이름 선택 또는 입력")}</label>
-    ${busy ? `<p class="busy">사진을 올리는 중입니다…</p>` : pickBox(key, sl.label)}
-    ${x ? `<div class="toolbar" style="margin-top:8px">
-      <span class="muted" style="font-size:.8rem">새로 올리면 지금 사진을 바꿉니다.</span>
-      <button class="small link" data-act="delShot" data-k="${key}">${ask(`del:${key}`, "사진 지우기", "한 번 더 누르면 지웁니다")}</button></div>` : ""}
+    ${busy ? `<p class="busy">${esc(busy)}</p>` : pickBox(key, sl.label)}
+    ${x ? `<p class="muted" style="font-size:.8rem;margin:6px 0 0">더 올리면 사진이 추가됩니다. 사진의 ✕를 두 번 누르면 그 사진만 지웁니다.</p>` : ""}
   </div>`;
 }
 
@@ -119,8 +126,18 @@ function renderDay() {
     <div class="slot-grid ${ONE ? "one" : ""}">${SLOTS.map((sl) => slotCard(d, sl)).join("")}</div>`;
 }
 
+/* 크게 보기: 같은 시간대 사진은 ◀ ▶ (키보드 ← →)로 넘겨 본다 */
+function boxList() {
+  if (!UI.boxG) return [UI.box];
+  const [date, slot] = UI.boxG.split(":");
+  return shotsOf(date, slot).map(photoKey);
+}
 function renderBox() {
-  document.getElementById("lightbox").innerHTML = UI.box ? `<div class="lightbox" data-act="closeBox"><img src="${PH[UI.box] || ""}" alt=""></div>` : "";
+  const list = UI.box ? boxList() : [], i = list.indexOf(UI.box);
+  document.getElementById("lightbox").innerHTML = UI.box ? `<div class="lightbox" data-act="closeBox"><img src="${PH[UI.box] || ""}" alt="">
+    ${list.length > 1 ? `<button class="lb-nav prev" data-act="boxStep" data-v="-1" title="이전 사진">‹</button>
+      <button class="lb-nav next" data-act="boxStep" data-v="1" title="다음 사진">›</button>
+      <span class="lb-count">${i + 1} / ${list.length}</span>` : ""}</div>` : "";
 }
 
 /* ---------- 공지사항 ---------- */
@@ -183,35 +200,67 @@ function render() {
 
 /* 고른 날짜의 사진을 불러온다 (이 기기에 없으면 공유 저장소에서) */
 async function loadPhotos() {
-  const want = SLOTS.map((sl) => shot(S.sel, sl.k)).filter((x) => x && !(photoKey(x) in PH));
+  const want = S.shots.filter((x) => x.date === S.sel && !(photoKey(x) in PH));
   if (!want.length) return;
-  for (const x of want) PH[photoKey(x)] = (await PhotoDB.get(photoKey(x))) || null;
+  want.forEach((x) => (PH[photoKey(x)] = undefined));
+  let n = 0;
+  const step = async () => {
+    for (let x; (x = want.shift()); ) {
+      PH[photoKey(x)] = (await PhotoDB.get(photoKey(x)).catch(() => null)) || null;
+      if (++n % 4 === 0) keepFocus(render);   // 몇 장씩 받을 때마다 화면에 보여 준다
+    }
+  };
+  await Promise.all([step(), step(), step(), step()]);
   keepFocus(render);
 }
 
 async function upload(key, files) {
-  const f = [...files].find((f) => f.type.startsWith("image/"));
-  if (!f) return alert("사진 파일(JPG, PNG)만 올릴 수 있습니다.");
+  const imgs = [...files].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));
+  if (!imgs.length) return alert("사진 파일(JPG, PNG)만 올릴 수 있습니다.");
   const [date, slot] = key.split(":");
   const who = String(UI.draft[key] ?? (shot(date, slot)?.who || S.me) ?? "").trim();
   if (!who) { alert(`${DUTY.name}자 이름을 먼저 골라 주세요.`); document.querySelector(`[data-bind="draft.${CSS.escape(key)}"]`)?.focus(); return; }
-  UI.busy[key] = true; keepFocus(render);
-  try {
-    const data = await compressImage(f);
-    const old = shot(date, slot);
-    const x = { id: key, date, slot, who, at: `${ymd(new Date()).slice(5).replace("-", "/")} ${nowHM()}`, pid: uid() };
-    await PhotoDB.set(photoKey(x), data);   // 사진을 먼저 올려야 다른 사람이 기록을 받자마자 사진도 볼 수 있다
-    PH[photoKey(x)] = data;
-    S.shots = S.shots.filter((s) => s.id !== key);
-    S.shots.push(x);
-    S.me = who;
-    delete UI.draft[key];
-    if (old) PhotoDB.set(photoKey(old), null);
-  } catch (e) {
-    alert("사진을 읽지 못했습니다. 아이폰 HEIC 사진이면 JPG로 바꿔서 올려 주세요.");
+  if (UI.busy[key]) return;
+  let done = 0, failed = 0;
+  const say = () => { UI.busy[key] = `사진을 올리는 중입니다… ${done} / ${imgs.length}장${failed ? ` (실패 ${failed}장)` : ""}`; keepFocus(render); };
+  say();
+  S.me = who; delete UI.draft[key];
+  const queue = imgs.map((f, i) => ({ f, i }));
+  const base = Date.now();
+  async function worker() {
+    for (let job; (job = queue.shift()); ) {
+      try {
+        const data = await compressImage(job.f);
+        const pid = uid();
+        const x = { id: `${key}:${pid}`, date, slot, who, at: `${ymd(new Date()).slice(5).replace("-", "/")} ${nowHM()}`,
+          t: new Date(base + job.i).toISOString(), pid };   // t: 고른 순서대로 보이게
+        await PhotoDB.set(photoKey(x), data);   // 사진을 먼저 올려야 다른 사람이 기록을 받자마자 사진도 볼 수 있다
+        PH[photoKey(x)] = data;
+        S.shots.push(x);
+        Store.set(DUTY.store, S);   // 한 장씩 저장해 두어 중간에 끊겨도 올린 것은 남는다
+      } catch (e) { failed++; }
+      done++; say();
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(UP_AT_ONCE, imgs.length) }, worker));
   delete UI.busy[key];
   save();
+  if (failed) alert(`${failed}장은 올리지 못했습니다. 아이폰 HEIC 사진이면 JPG로 바꾸거나, 인터넷 연결을 확인하고 그 사진만 다시 올려 주세요.`);
+}
+
+/* 고른 시간대 사진을 한 번에 내려받는다 (한 장이면 사진 그대로, 여러 장이면 ZIP) */
+async function zipSlot(key) {
+  const [date, slot] = key.split(":");
+  const list = shotsOf(date, slot).filter((x) => PH[photoKey(x)]);
+  if (!list.length) return;
+  if (list.length === 1) {
+    const a = document.createElement("a"); a.href = PH[photoKey(list[0])]; a.download = fileName(list[0]); a.click(); return;
+  }
+  const files = list.map((x, n) => ({ path: fileName(x, n + 1), data: dataURLBytes(PH[photoKey(x)]) }));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(makeZip(files));
+  a.download = `${[DUTY.name, date, ONE ? "" : slotLabel(slot)].filter(Boolean).join("_")}.zip`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 /* ---------- 월 일괄 내려받기 ----------
@@ -221,7 +270,11 @@ async function upload(key, files) {
 async function zipMonth() {
   if (UI.zip) return;
   const [y, m] = S.month.split("-").map(Number);
-  const list = S.shots.filter((x) => x.date.startsWith(S.month)).sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot));
+  const list = S.shots.filter((x) => x.date.startsWith(S.month))
+    .sort((a, b) => (a.date + a.slot).localeCompare(b.date + b.slot) || String(a.t || a.at).localeCompare(String(b.t || b.at)));
+  const nth = {};   // 같은 날·시간대 사진이 여러 장이면 _1, _2 … 를 붙인다
+  list.forEach((x) => { const g = x.date + x.slot; x._n = (nth[g] = (nth[g] || 0) + 1); });
+  const many = (x) => list.filter((y) => y.date === x.date && y.slot === x.slot).length > 1;
   if (!list.length) return;
   const top = `${DUTY.name}_${y}년${m}월`;
   const files = [];
@@ -235,7 +288,7 @@ async function zipMonth() {
       const data = PH[k] || (await PhotoDB.get(k));
       if (data) {
         const [d] = [`${x.date} (${DOW[new Date(x.date + "T00:00").getDay()]})`];
-        const name = (ONE ? safe(x.who) || "사진" : `${slotLabel(x.slot)}_${safe(x.who) || "이름없음"}`) + ".jpg";
+        const name = (ONE ? safe(x.who) || "사진" : `${slotLabel(x.slot)}_${safe(x.who) || "이름없음"}`) + (many(x) ? `_${x._n}` : "") + ".jpg";
         files.push({ path: `${top}/${d}/${name}`, data: dataURLBytes(data) });
       } else missing++;
       done++; say();
@@ -295,8 +348,10 @@ document.addEventListener("change", (e) => {
   if (b && b.startsWith("draft.")) {
     const key = b.slice(6), v = e.target.value;
     UI.draft[key] = v;
-    const x = shot(...key.split(":"));
-    if (x && v.trim() && v.trim() !== x.who) { x.who = v.trim(); S.me = x.who; delete UI.draft[key]; save(); }   // 올린 뒤 이름만 고치기
+    /* 올린 뒤 이름만 고치기: 한 사람이 올린 사진들이면 모두 그 이름으로 바꾼다 */
+    const list = shotsOf(...key.split(":"));
+    const one = new Set(list.map((y) => y.who)).size === 1;
+    if (list.length && one && v.trim() && v.trim() !== list[0].who) { list.forEach((y) => (y.who = v.trim())); S.me = v.trim(); delete UI.draft[key]; save(); }
   }
   const t = e.target.dataset?.up;
   if (t) { upload(t, e.target.files); e.target.value = ""; }
@@ -309,7 +364,14 @@ document.addEventListener("drop", (e) => {
   e.preventDefault(); d.classList.remove("over");
   upload(d.dataset.drop, e.dataTransfer.files);
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && UI.box) { UI.box = null; renderBox(); } });
+document.addEventListener("keydown", (e) => {
+  if (!UI.box) return;
+  if (e.key === "Escape") { UI.box = null; renderBox(); }
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    const l = boxList(), i = l.indexOf(UI.box);
+    UI.box = l[(i + (e.key === "ArrowRight" ? 1 : -1) + l.length) % l.length]; renderBox();
+  }
+});
 
 bindActions({
   pick(d) {
@@ -356,7 +418,9 @@ bindActions({
     if (!n || !canNote(n) || !armed(`note:${d.id}`)) return;
     S.notices = S.notices.filter((x) => x.id !== d.id); save();
   },
-  zoom(d) { UI.box = d.k; renderBox(); },
+  zoom(d) { UI.box = d.k; UI.boxG = d.g || null; renderBox(); },
+  boxStep(d) { const l = boxList(), i = l.indexOf(UI.box); UI.box = l[(i + Number(d.v) + l.length) % l.length]; renderBox(); },
+  zipSlot(d) { zipSlot(d.k); },
   closeBox() { UI.box = null; renderBox(); },
 });
 
