@@ -101,6 +101,7 @@
   .piece.sel { outline: 3px solid var(--teal); outline-offset: 2px; }
   .piece.dragging { cursor: grabbing; opacity: .85; }
   .room-tools { margin-top: 8px; min-height: 34px; }
+  .bulk-row { margin-top: 10px; padding: 8px 10px; background: #f6f8fa; border-radius: 8px; gap: 8px; flex-wrap: wrap; }
 
   @media print {
     .inst-layout { display: block; }
@@ -339,7 +340,7 @@ function renderCat(l, c) {
         : `<h4>${esc(c.label)}</h4>`}
       <span class="muted">O ${o} / ${c.items.length}</span>
       <span class="spacer"></span>
-      ${UI.edit ? "" : `<span class="no-print"><button class="small link" data-act="catAll" data-c="${c.id}" data-v="O">모두 O</button><button class="small link" data-act="catAll" data-c="${c.id}" data-v="X">모두 X</button></span>`}
+      ${UI.edit ? "" : `<span class="no-print"><button class="small link" data-act="catAll" data-c="${c.id}" data-v="O">모두 O</button><button class="small link" data-act="catAll" data-c="${c.id}" data-v="X">모두 X</button>${o ? `<button class="small link" data-act="catReady" data-c="${c.id}">O 모두 준비</button>` : ""}</span>`}
     </div>
     ${shown.length ? `<div class="inst-grid">${shown.map((i) => itemRow(l, c, i)).join("")}</div>`
       : `<p class="muted" style="margin:6px 0">${c.items.length ? "이 조건에 맞는 기구가 없습니다." : "기구가 없습니다."}</p>`}
@@ -389,6 +390,12 @@ function renderInstruments(l) {
         <button class="small ${UI.edit ? "primary" : ""}" data-act="edit">${UI.edit ? "편집 끝" : "기구 목록 편집"}</button>
       </div>
     </div>
+    ${UI.edit ? "" : `<div class="toolbar bulk-row no-print">
+      <span class="muted" style="font-size:.85rem">전체 기구:</span>
+      <button class="small" data-act="allMark" data-v="O">${ask("allMark:O", "모두 O", `한 번 더 누르면 ${c.all}개 모두 O`)}</button>
+      <button class="small" data-act="allMark" data-v="X">${ask("allMark:X", "모두 X", `한 번 더 누르면 ${c.all}개 모두 X`)}</button>
+      <button class="small ${c.o && c.ready < c.o ? "primary" : ""}" data-act="allReady" ${c.o ? "" : "disabled title=\"O로 고른 기구가 없습니다\""}>${!c.o ? "O된 것 모두 준비" : c.ready === c.o ? "준비 체크 모두 해제" : `O된 것 모두 준비 (${c.o - c.ready}개 남음)`}</button>
+    </div>`}
     ${UI.edit ? `<p class="notice info" style="margin:10px 0 0">기구 이름을 고치거나, 다른 분류로 옮기거나, 삭제할 수 있습니다. 여기서 고친 목록은 모든 체크리스트와 프리셋에 함께 적용됩니다.</p>` : ""}
     <div class="inst-layout">
       <div>
@@ -677,6 +684,21 @@ bindActions({
   /* 기구 O/X */
   ox(d) { const l = cur(); setMark(l, d.id, l.inst[d.id] === d.v ? "" : d.v); save(); },
   catAll(d) { const l = cur(); S.catalog.find((c) => c.id === d.c).items.forEach((i) => setMark(l, i.id, d.v)); save(); },
+  /* 전체 기구를 한 번에 O 또는 X (실수로 누르지 않게 두 번 눌러야 한다) */
+  allMark(d) {
+    if (!armed(`allMark:${d.v}`)) return;
+    const l = cur(); allItems().forEach((i) => setMark(l, i.id, d.v)); save();
+  },
+  /* O로 고른 기구를 모두 '준비'로 (이미 다 준비면 모두 해제) */
+  allReady() {
+    const l = cur(), o = allItems().filter((i) => l.inst[i.id] === "O");
+    const on = !o.every((i) => l.ready[i.id]);
+    o.forEach((i) => { if (on) l.ready[i.id] = true; else delete l.ready[i.id]; });
+    save();
+  },
+  catReady(d) {
+    const l = cur(); S.catalog.find((c) => c.id === d.c).items.forEach((i) => { if (l.inst[i.id] === "O") l.ready[i.id] = true; }); save();
+  },
   blankX() { const l = cur(); allItems().forEach((i) => { if (!l.inst[i.id]) setMark(l, i.id, "X"); }); save(); },
   show(d) { UI.show = d.v; keepFocus(render); },
   edit() { UI.edit = !UI.edit; keepFocus(render); },
