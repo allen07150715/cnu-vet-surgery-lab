@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261209u">
-<script src="assets/app.js?v=261209u"></script>
-<script src="assets/preop-defaults.js?v=261209u"></script>
-<script src="assets/shared.js?v=261209u"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209v">
+<script src="assets/app.js?v=261209v"></script>
+<script src="assets/preop-defaults.js?v=261209v"></script>
+<script src="assets/shared.js?v=261209v"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -130,7 +130,9 @@
 const SPECIES = ["개", "고양이", "기타"];
 const SEX = ["수컷", "중성화 수컷", "암컷", "중성화 암컷"];
 const SIDES = ["좌측", "우측", "양측", "해당 없음"];
-const POSITIONS = ["앙와위", "복와위", "좌측와위", "우측와위", "기타"];
+const POSITIONS = ["DV", "VD", "Left lateral", "Right lateral"];
+/* 예전 체위 이름 → 새 이름 (복와위 = 등이 위 = DV, 앙와위 = 배가 위 = VD) */
+const OLD_POSITION = { "복와위": "DV", "앙와위": "VD", "좌측와위": "Left lateral", "우측와위": "Right lateral" };
 const CLIP_REGIONS = ["머리", "경부 등쪽", "경부 배쪽", "흉부 좌측", "흉부 우측", "등(흉요부)", "복부 정중선",
   "허리·천골부", "회음부", "좌 전지", "우 전지", "좌 후지", "우 후지", "꼬리 기부", "정맥 카테터 부위"];
 const GRAFTS = ["없음", "자가 해면골", "동종골", "합성 골이식재", "기타"];
@@ -227,6 +229,7 @@ function fixList(l) {
   l.inst ||= {}; l.ready ||= {}; l.preset ||= "";
   l.room ||= { items: [], done: false, preset: "" };
   l.room.items.forEach(fixDoor);
+  if (OLD_POSITION[l.position]) l.position = OLD_POSITION[l.position];
   ["surgeon", "attending", "subAttending", "anesthetist"].forEach((k) => (l[k] ??= ""));
   if (l.assistant) { if (!l.attending) l.attending = l.assistant; }
   delete l.assistant;
@@ -505,7 +508,7 @@ function renderForm() {
       <label class="field">수술명<input type="text" value="${esc(l.procedure)}" data-bind="${b}.procedure"></label>
       <div class="grid-2">
         <label class="field">수술일<input type="date" value="${esc(l.date)}" data-bind="${b}.date"></label>
-        <label class="field">체위<select data-bind="${b}.position">${opts(POSITIONS, l.position)}</select></label>
+        <label class="field">체위<select data-bind="${b}.position">${opts(!l.position || POSITIONS.includes(l.position) ? POSITIONS : [...POSITIONS, l.position], l.position)}</select></label>
       </div>
       <div class="grid-2">
         <label class="field">집도의${memberInput(`${b}.surgeon`, l.surgeon)}</label>

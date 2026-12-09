@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261209u">
-<script src="assets/app.js?v=261209u"></script>
-<script src="assets/cadaver-common.js?v=261209u"></script>
-<script src="assets/photos.js?v=261209u"></script>
-<script src="assets/shared.js?v=261209u"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209v">
+<script src="assets/app.js?v=261209v"></script>
+<script src="assets/cadaver-common.js?v=261209v"></script>
+<script src="assets/photos.js?v=261209v"></script>
+<script src="assets/shared.js?v=261209v"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -100,7 +100,7 @@
 </main>
 
 <script>
-const APPROACHES = ["앙와위 (Dorsal recumbency)", "복와위 (Sternal recumbency)", "좌측 횡와위", "우측 횡와위",
+const APPROACHES = ["DV", "VD", "Left lateral", "Right lateral",
   "내측 접근 (Medial approach)", "외측 접근 (Lateral approach)", "배측 접근 (Dorsal approach)", "복측 접근 (Ventral approach)",
   "Hanging limb preparation"];
 const SIDES = ["좌", "우", "양측"];
@@ -223,7 +223,7 @@ function renderEditor() {
   </section>
 
   <section class="card sec" id="sec2">${secHead(r, 1)}
-    <label class="field">체위 및 접근법<textarea data-bind="${b}.approach" placeholder="예: 앙와위, 사지 매달기 후 내측 접근">${esc(r.approach)}</textarea></label>
+    <label class="field">체위 및 접근법<textarea data-bind="${b}.approach" placeholder="예: VD, 사지 매달기 후 내측 접근">${esc(r.approach)}</textarea></label>
     <div class="chips sm block">${APPROACHES.map((a) => chip(a, r.approach.includes(a), "approach", a)).join("")}</div>
     <span class="field-label">수술 과정 (단계별)</span>
     <ol class="steps">${r.steps.map((s, i) => `<li>
