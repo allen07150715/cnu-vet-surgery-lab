@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>졸업요건 현황</title>
-<link rel="stylesheet" href="assets/style.css?v=261209e">
-<script src="assets/app.js?v=261209e"></script>
-<script src="assets/shared.js?v=261209e"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209f">
+<script src="assets/app.js?v=261209f"></script>
+<script src="assets/shared.js?v=261209f"></script>
 <style>
   .stage-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 6px; }
   .stage-group .g-label { font-size: .8rem; font-weight: 600; color: var(--navy); }
@@ -142,6 +142,14 @@ if (S.settings.version < 8) {
   });
   S.settings.version = 8;
 }
+/* 명단에 새로 들어온 학생은 한 번만 자동으로 더한다 (일부러 지운 학생을 다시 넣지 않도록 더한 이름을 기억한다) */
+S.settings.rosterSeen ||= S.students.map((s) => s.name);
+rosterStudents().forEach((r) => {
+  if (S.settings.rosterSeen.includes(r.name)) return;
+  S.settings.rosterSeen.push(r.name);
+  /* 기기마다 따로 더해도 같은 학생이 되도록 이름으로 id 를 정한다 */
+  if (!S.students.some((s) => s.name === r.name)) S.students.push({ ...newStudent(r), id: `roster-${r.name}` });
+});
 /* 예전에 '미정'으로 저장된 학생은 명단의 과정으로 채운다 */
 rosterStudents().forEach((r) => {
   const st = S.students.find((s) => s.name === r.name);

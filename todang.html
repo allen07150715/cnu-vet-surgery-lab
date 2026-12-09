@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>토당 인증</title>
+<link rel="stylesheet" href="assets/style.css?v=261209f">
+<link rel="stylesheet" href="assets/duty.css?v=261209f">
+<script src="assets/app.js?v=261209f"></script>
+<script src="assets/photos.js?v=261209f"></script>
+<script src="assets/shared.js?v=261209f"></script>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>토당 인증</h1>
+      <p>날짜를 누르고, 그날 토당자가 하루 한 번 인증 사진을 올립니다.</p>
+    </div>
+  </div>
+
+  <div class="card" id="calCard"></div>
+  <div class="card" id="dayCard"></div>
+  <div id="lightbox"></div>
+</main>
+<script>
+const DUTY = { store: "todang", name: "토당", slots: [{ k: "day", label: "인증" }] };
+</script>
+<script src="assets/duty.js?v=261209f"></script>
+</body>
+</html>

@@ -11,6 +11,7 @@ const SHARED_SPEC = {
   cadaver: { lists: ["reports"], docs: [] },
   checkout: { lists: ["entries"], docs: [] },
   dang: { lists: ["shots"], docs: [] },
+  todang: { lists: ["shots"], docs: [] },
 };
 
 const Shared = (() => {

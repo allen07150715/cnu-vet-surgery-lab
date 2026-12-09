@@ -8,10 +8,13 @@ const LAB = {
 const PROFESSORS = ["정성목", "김대현", "이해범", "정재민"];
 /* 대학원생: 연차별 */
 const STUDENTS = {
+  5: ["배승표"],
   3: ["성정현", "김영진", "남중현"],
   2: ["백현이", "문승연", "박정훈", "최예은", "홍진서", "이다희", "주민성"],
   1: ["조명준", "김예호", "반지훈", "김재훈", "김민종", "이수아", "백종엽", "황나경"],
 };
+/* 졸업생: 홈 구성원에만 보이고 졸업요건·실습 현황에는 들어가지 않는다 */
+const GRADUATES = ["이원종", "윤종필"];
 
 /* 학위 과정: 여기에 없는 학생은 DEFAULT_DEGREE 로 봅니다 */
 const DEFAULT_DEGREE = "석사";
@@ -19,6 +22,7 @@ const DEGREE_OF = {
   "성정현": "석박사통합",
   "김영진": "석박사통합",
   "남중현": "박사",
+  "배승표": "미정",   // 과정을 알면 여기에 적는다 (졸업요건 화면에서 직접 바꿔도 된다)
 };
 
 /* 학생 명단을 [{name, year, degree}] 형태로 펼친다 (연차 높은 순) */
@@ -27,7 +31,7 @@ function rosterStudents() {
     STUDENTS[y].map((name) => ({ name, year: Number(y), degree: DEGREE_OF[name] || DEFAULT_DEGREE })));
 }
 function allMemberNames() {
-  return [...PROFESSORS, ...rosterStudents().map((s) => s.name)];
+  return [...PROFESSORS, ...rosterStudents().map((s) => s.name), ...GRADUATES];
 }
 /* 구성원 선택 상자 (명단에 없는 이름도 직접 입력 가능) */
 function memberInput(bind, value, placeholder) {
@@ -44,6 +48,7 @@ function memberInput(bind, value, placeholder) {
 const NAV = [
   ["index.html", "홈"],
   ["gaedang.html", "개당"],
+  ["todang.html", "토당"],
   ["graduation.html", "졸업요건"],
   ["preop.html", "수술 전 체크리스트"],
   ["checkout.html", "실습 물품 반출"],
