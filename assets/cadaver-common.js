@@ -1,8 +1,12 @@
 /* 카데바 실습 보고서와 카데바 실습 현황 페이지가 함께 쓰는 정의 */
-const PROCEDURES = ["TPLO", "TTA", "Extracapsular suture", "FHO", "Trochlear wedge recession", "Tibial tuberosity transposition",
+const PROCEDURES = ["TPLO", "TTA", "Extracapsular suture", "FHNO", "Trochlear wedge recession", "Tibial tuberosity transposition",
   "Hemilaminectomy", "Ventral slot", "Dorsal laminectomy", "Mini-hemilaminectomy", "Plate osteosynthesis", "Total hip replacement"];
-/* 술기명은 쉼표로 이어 적어 여러 개를 함께 기록한다 (예: "TPLO, FHO") */
-const procList = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
+/* 술기명은 쉼표로 이어 적어 여러 개를 함께 기록한다 (예: "TPLO, FHNO").
+   예전 이름으로 적힌 기록도 지금 이름으로 읽는다 (FHO → FHNO) */
+const PROC_RENAME = { fho: "FHNO" };
+const procList = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean)
+  .map((x) => PROC_RENAME[x.toLowerCase()] || x);
+const procText = (v) => procList(v).join(", ");
 const SECTIONS = ["기본 정보", "수술 방법", "수술 후 사진", "느낀점", "궁금한 점", "피드백", "반출 / 반납 기구 사진"];
 
 /* 섹션별 작성 상태: done / partial / empty */

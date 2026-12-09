@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>실습 물품 반출</title>
-<link rel="stylesheet" href="assets/style.css?v=261209j">
-<script src="assets/app.js?v=261209j"></script>
-<script src="assets/cadaver-common.js?v=261209j"></script>
-<script src="assets/photos.js?v=261209j"></script>
-<script src="assets/shared.js?v=261209j"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209k">
+<script src="assets/app.js?v=261209k"></script>
+<script src="assets/cadaver-common.js?v=261209k"></script>
+<script src="assets/photos.js?v=261209k"></script>
+<script src="assets/shared.js?v=261209k"></script>
 <style>
   .flow { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
   .flow div { flex: 1 1 200px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: .86rem; }
@@ -195,7 +195,7 @@ function fields(base, x) {
     <label class="field">카데바 번호<input type="text" value="${esc(x.cadaverNo)}" placeholder="예: C-2026-014" data-bind="${base}.cadaverNo"></label>
     <div class="field">실습 부위<div class="chips" style="margin-top:4px">${SIDES.map((s) => `<span class="chip ${x.side === s ? "on" : ""}" data-act="side" data-b="${base}" data-v="${s}">${s}</span>`).join("")}</div></div>
   </div>
-  <label class="field">실습 술기 (여러 개 가능)<input type="text" value="${esc(x.procedure)}" placeholder="직접 입력하거나 아래에서 선택" data-bind="${base}.procedure"></label>
+  <label class="field">실습 술기 (여러 개 가능)<input type="text" value="${esc(procText(x.procedure))}" placeholder="직접 입력하거나 아래에서 선택" data-bind="${base}.procedure"></label>
   <div class="chips" style="margin:-4px 0 10px">${PROCEDURES.map((p) => { const on = procList(x.procedure).includes(p);
     return `<span class="chip ${on ? "on" : ""}" style="font-size:.78rem;padding:3px 10px" data-act="proc" data-b="${base}" data-v="${esc(p)}">${p}</span>`; }).join("")}</div>
   <label class="field">메모<input type="text" value="${esc(x.memo)}" placeholder="예: 기구 세트 2개 반출 예정" data-bind="${base}.memo"></label>`;
@@ -296,7 +296,7 @@ function reportBox(e) {
 }
 
 function meta(e) {
-  return [e.cadaverNo && `카데바 <b>${esc(e.cadaverNo)}</b>`, e.side && esc(e.side), e.procedure && `술기 <b>${esc(e.procedure)}</b>`]
+  return [e.cadaverNo && `카데바 <b>${esc(e.cadaverNo)}</b>`, e.side && esc(e.side), e.procedure && `술기 <b>${esc(procText(e.procedure))}</b>`]
     .filter(Boolean).join(" · ");
 }
 function entryCard(e) {

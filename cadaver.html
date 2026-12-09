@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261209j">
-<script src="assets/app.js?v=261209j"></script>
-<script src="assets/cadaver-common.js?v=261209j"></script>
-<script src="assets/photos.js?v=261209j"></script>
-<script src="assets/shared.js?v=261209j"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209k">
+<script src="assets/app.js?v=261209k"></script>
+<script src="assets/cadaver-common.js?v=261209k"></script>
+<script src="assets/photos.js?v=261209k"></script>
+<script src="assets/shared.js?v=261209k"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -171,7 +171,7 @@ function renderList() {
       <tr><th>실습일</th><th>작성자</th><th>술기</th><th>카데바 번호</th><th style="width:150px">작성 상태</th><th></th></tr>
       ${shown.map((r) => { const n = doneCount(r); return `
         <tr class="clickable ${r.id === S.selected ? "selected" : ""}" data-act="open" data-id="${r.id}">
-          <td>${esc(r.date)}</td><td>${esc(r.trainee) || "-"}</td><td>${esc(r.procedure) || "-"}</td><td>${esc(r.cadaverNo) || "-"}</td>
+          <td>${esc(r.date)}</td><td>${esc(r.trainee) || "-"}</td><td>${esc(procText(r.procedure)) || "-"}</td><td>${esc(r.cadaverNo) || "-"}</td>
           <td>${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span></td>
           <td><button class="link" data-act="del" data-id="${r.id}" title="삭제">✕</button></td></tr>`; }).join("")}
     </table>` : `<p class="muted">보고서가 없습니다. 실습 물품 반출 기록에서 '보고서 쓰기'를 누르면 여기에 생깁니다.</p>`}
@@ -218,7 +218,7 @@ function renderEditor() {
       <label class="field">카데바 번호<input type="text" value="${esc(r.cadaverNo)}" placeholder="예: C-2026-014" data-bind="${b}.cadaverNo"></label>
     </div>
     <div class="block"><span class="field-label">실습 부위</span><div class="chips">${SIDES.map((s) => chip(s, r.side === s, "side", s, "btnlike")).join("")}</div></div>
-    <label class="field">실습 술기명<input type="text" value="${esc(r.procedure)}" placeholder="직접 입력하거나 아래에서 선택 (여러 개 선택 가능, 쉼표로 구분)" data-bind="${b}.procedure"></label>
+    <label class="field">실습 술기명<input type="text" value="${esc(procText(r.procedure))}" placeholder="직접 입력하거나 아래에서 선택 (여러 개 선택 가능, 쉼표로 구분)" data-bind="${b}.procedure"></label>
     <div class="chips sm">${PROCEDURES.map((p) => chip(p, procList(r.procedure).includes(p), "procedure", p)).join("")}</div>
   </section>
 
@@ -293,7 +293,7 @@ function reportHTML(r, ph) {
       <tr><th>작성자</th><td>${v(r.trainee)}</td><th>연차</th><td>${r.year ? r.year + "년차" : v("")}</td></tr>
       <tr><th>실습일</th><td>${v(fmtDate(r.date))}</td><th>카데바 번호</th><td>${v(r.cadaverNo)}</td></tr>
       <tr><th>실습 부위</th><td colspan="3">${v(r.side)}</td></tr>
-      <tr><th>실습 술기명</th><td colspan="3">${v(r.procedure)}</td></tr>
+      <tr><th>실습 술기명</th><td colspan="3">${v(procText(r.procedure))}</td></tr>
     </table>
     <h2>2. 수술 방법</h2>
     <table>
@@ -331,7 +331,7 @@ function reportText(r) {
   const lines = [
     "카데바 실습 보고서", "",
     "1. 기본 정보", `작성자: ${t(r.trainee)}`, `연차: ${r.year ? r.year + "년차" : "-"}`, `실습일: ${t(r.date)}`,
-    `카데바 번호: ${t(r.cadaverNo)}`, `실습 부위: ${t(r.side)}`, `실습 술기명: ${t(r.procedure)}`, "",
+    `카데바 번호: ${t(r.cadaverNo)}`, `실습 부위: ${t(r.side)}`, `실습 술기명: ${t(procText(r.procedure))}`, "",
     "2. 수술 방법", `체위 및 접근법: ${t(r.approach)}`, "수술 과정:",
     ...r.steps.filter((s) => s.text.trim()).map((s, i) => `  ${i + 1}. ${s.text.trim()}`), "",
     "3. 수술 후 사진", `사진 1 설명: ${t(r.notes.post1)}`, `사진 2 설명: ${t(r.notes.post2)}`, "",
