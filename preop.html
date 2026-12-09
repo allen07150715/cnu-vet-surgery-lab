@@ -233,7 +233,7 @@ function fixDoor(it) {
   it.r = 90; it.x = r1(1.5 * sc); it.y = r1(100 - 7.8 * sc);
 }
 function fixList(l) {
-  l.inst ||= {}; l.ready ||= {}; l.preset ||= "";
+  l.inst ||= {}; l.ready ||= {}; l.preset ||= ""; l.chart ??= "";
   l.room ||= { items: [], done: false, preset: "" };
   l.room.items.forEach(fixDoor);
   if (OLD_POSITION[l.position]) l.position = OLD_POSITION[l.position];
@@ -249,7 +249,7 @@ const cur = () => S.lists.find((l) => l.id === S.selected);
 const presetOf = (id) => S.presets.find((p) => p.id === id);
 
 function newList() {
-  return { id: uid(), date: today(), animal: "", species: "개", breed: "", weight: "", age: "", sex: "",
+  return { id: uid(), date: today(), chart: "", animal: "", species: "개", breed: "", weight: "", age: "", sex: "",
     procedure: "", surgeon: "", attending: "", subAttending: "", anesthetist: "", side: "", site: "", position: "",
     clip: { regions: [], done: false, note: "" },
     graft: { type: "없음", harvest: [], ready: false, harvestClip: false, note: "" },
@@ -305,7 +305,7 @@ function renderList() {
     <tr><th>수술일</th><th>환자</th><th>수술명</th><th>집도의</th><th>주치의</th><th style="width:160px">준비 상태</th><th></th></tr>
     ${sorted.map((l) => { const p = progress(l); return `
       <tr class="clickable ${l.id === S.selected ? "selected" : ""}" data-act="open" data-id="${l.id}">
-        <td>${esc(l.date)}</td><td>${esc(l.animal) || "-"} <span class="muted">${esc(l.species)} ${esc(l.breed)}</span></td>
+        <td>${esc(l.date)}</td><td>${l.chart ? `<span class="badge">${esc(l.chart)}</span> ` : ""}${esc(l.animal) || (l.chart ? "" : "-")} <span class="muted">${esc(l.species)} ${esc(l.breed)}</span></td>
         <td>${esc(l.procedure) || "-"}</td><td>${esc(l.surgeon) || "-"}</td><td>${esc(l.attending) || "-"}</td>
         <td>${bar(p.frac, p.done < p.total)}<span class="muted">${p.done} / ${p.total}</span></td>
         <td><button class="link" data-act="delList" data-id="${l.id}" title="삭제">${ask(`list:${l.id}`, "✕", "삭제?")}</button></td></tr>`; }).join("")}
@@ -486,7 +486,7 @@ function renderForm() {
   box.innerHTML = `
   <div class="card">
     <div class="row-between">
-      <h2>${esc(l.procedure) || "수술 전 체크리스트"} <span class="muted">· ${esc(l.date)}</span></h2>
+      <h2>${esc(l.procedure) || "수술 전 체크리스트"} <span class="muted">· ${[l.chart, l.animal].filter(Boolean).map(esc).join(" ")}${l.chart || l.animal ? " · " : ""}${esc(l.date)}</span></h2>
       <div class="toolbar">
         ${p.none ? `<span class="badge warn">O/X 미선택 기구 ${p.none}개</span>` : ""}
         <span class="badge ${p.done === p.total ? "ok" : "warn"}">${p.done === p.total ? "준비 완료" : `남은 항목 ${p.total - p.done}개`}</span>
@@ -501,7 +501,8 @@ function renderForm() {
     <div class="card">
       <h3>환자</h3>
       <div class="grid-2">
-        <label class="field">이름 (동물)<input type="text" value="${esc(l.animal)}" data-bind="${b}.animal"></label>
+        <label class="field">환자 차번<input type="text" value="${esc(l.chart)}" placeholder="예: 12345" data-bind="${b}.chart"></label>
+        <label class="field">환자 이름<input type="text" value="${esc(l.animal)}" placeholder="예: 초코" data-bind="${b}.animal"></label>
         <label class="field">종<select data-bind="${b}.species">${opts(SPECIES, l.species)}</select></label>
         <label class="field">품종<input type="text" value="${esc(l.breed)}" data-bind="${b}.breed"></label>
         <label class="field">체중 (kg)<input type="text" value="${esc(l.weight)}" data-bind="${b}.weight"></label>
@@ -664,7 +665,7 @@ bindActions({
   },
   duplicate() {
     const c = structuredClone(cur());
-    c.id = uid(); c.date = today(); c.animal = ""; c.breed = ""; c.weight = ""; c.age = ""; c.sex = ""; c.memo = "";
+    c.id = uid(); c.date = today(); c.chart = ""; c.animal = ""; c.breed = ""; c.weight = ""; c.age = ""; c.sex = ""; c.memo = "";
     c.clip.done = false; c.graft.ready = false; c.room.done = false; c.graft.harvestClip = false; c.ready = {};
     c.confirms.forEach((i) => { i.id = uid(); i.done = false; });
     S.lists.push(c); S.selected = c.id; save();
