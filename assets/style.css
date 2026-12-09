@@ -124,7 +124,7 @@ td input[type=text], td select { width: 100%; }
 .hero p { opacity: .85; margin: 0; }
 .tool-card { display: block; text-decoration: none; color: inherit; transition: border-color .15s; }
 .tool-card:hover { border-color: var(--teal); }
-.tool-card h3 { color: var(--navy); }
+.tool-card h3 { color: var(--navy); margin: 0; }
 
 .site-footer { text-align: center; color: var(--muted); font-size: .82rem; padding: 20px; }
 
