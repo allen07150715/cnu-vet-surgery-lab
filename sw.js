@@ -3,7 +3,7 @@
 const CACHE = "lab-app-v1";
 const CORE = ["./", "./index.html", "./graduation.html", "./preop.html", "./checkout.html", "./cadaver.html",
   "./cadaver-summary.html", "./gaedang.html", "./todang.html", "./ward.html", "./oxygen.html",
-  "./manifest.webmanifest", "./assets/icons/icon-192.png"];
+  "./install.html", "./manifest.webmanifest", "./assets/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {}).then(() => self.skipWaiting()));

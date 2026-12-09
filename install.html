@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d3557">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="외과 연구실">
+<meta property="og:title" content="외과 연구실 앱 설치">
+<meta property="og:description" content="충남대학교 수의과대학 외과 연구실 앱을 휴대폰 홈 화면에 설치합니다.">
+<meta property="og:image" content="https://allen07150715.github.io/cnu-vet-surgery-lab/assets/icons/icon-512.png">
+<title>외과 연구실 앱 설치</title>
+<script>
+/* 설치한 앱으로 이 페이지가 열리면 홈으로 보낸다 */
+if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) location.replace("index.html");
+</script>
+<link rel="stylesheet" href="assets/style.css?v=261209y">
+<script src="assets/app.js?v=261209y"></script>
+<style>
+  .inst-wrap { max-width: 560px; margin: 0 auto; }
+  .inst-hero { text-align: center; padding: 8px 0 4px; }
+  .inst-hero img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 6px 18px rgba(29, 53, 87, .25); }
+  .inst-hero h1 { margin: 14px 0 4px; font-size: 1.5rem; }
+  .inst-hero p { margin: 0; color: var(--muted); }
+  .big-btn { display: block; width: 100%; padding: 14px; font-size: 1.1rem; font-weight: 700; border-radius: 10px; margin-top: 12px; text-align: center; text-decoration: none; box-sizing: border-box; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0 0; }
+  .steps li { counter-increment: s; position: relative; padding: 10px 0 10px 44px; border-bottom: 1px solid var(--line); line-height: 1.5; }
+  .steps li:last-child { border-bottom: 0; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 9px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--teal); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .ico { display: inline-flex; vertical-align: -5px; width: 22px; height: 22px; border: 1.5px solid #3b82f6; border-radius: 5px; color: #3b82f6;
+    align-items: center; justify-content: center; margin: 0 2px; }
+  .warn-box { background: var(--amber-soft); border: 1px solid #f0cf96; border-radius: 10px; padding: 14px; }
+  .link-row { display: flex; gap: 8px; margin-top: 8px; }
+  .link-row input { flex: 1; min-width: 0; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  .tabs-mini { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main class="inst-wrap">
+  <section class="inst-hero">
+    <img src="assets/icons/icon-512.png" alt="외과 연구실 앱 아이콘">
+    <h1>외과 연구실 앱 설치</h1>
+    <p>졸업요건 · 수술 전 체크리스트 · 실습 · 당직 · 입원 물품 · 산소 교체</p>
+  </section>
+
+  <!-- 카카오톡·인스타그램 등 앱 안의 브라우저로 열었을 때 -->
+  <div class="card pane" id="paneInapp">
+    <div class="warn-box">
+      <b>지금은 <span id="inappName">메신저 앱</span> 안에서 열려 있어 설치가 되지 않습니다.</b><br>
+      <span id="inappHow"></span>
+    </div>
+    <button class="primary big-btn" id="openOut">다른 브라우저로 열기</button>
+  </div>
+
+  <!-- 아이폰 -->
+  <div class="card pane" id="paneIos">
+    <h2 style="margin:0">아이폰에 설치하기</h2>
+    <p class="muted" id="iosNote" style="margin:6px 0 0"></p>
+    <ol class="steps">
+      <li>화면 아래(또는 위)의 <b>공유 버튼</b> <span class="ico">↑</span> 을 누르세요.</li>
+      <li>목록을 아래로 내려 <b>홈 화면에 추가</b> <span class="ico">+</span> 를 누르세요.</li>
+      <li>오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>외과</b> 아이콘이 생깁니다.</li>
+      <li>아이콘을 눌러 열고, 처음 한 번만 <b>로그인</b>(처음이면 회원가입)하세요.</li>
+    </ol>
+  </div>
+
+  <!-- 안드로이드 -->
+  <div class="card pane" id="paneAndroid">
+    <h2 style="margin:0">안드로이드에 설치하기</h2>
+    <button class="primary big-btn" id="installBtn" hidden>앱 설치하기</button>
+    <p class="muted" id="androidWait" style="margin:10px 0 0">설치 버튼이 나오지 않으면 아래 순서대로 해 주세요.</p>
+    <ol class="steps">
+      <li><b>Chrome</b>: 오른쪽 위 메뉴 <b>⋮</b> → <b>앱 설치</b> (또는 <b>홈 화면에 추가</b>)<br>
+        <b>삼성 인터넷</b>: 아래 메뉴 <b>≡</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b></li>
+      <li><b>설치</b>를 누르면 홈 화면에 <b>외과</b> 아이콘이 생깁니다.</li>
+      <li>아이콘을 눌러 열고, 처음 한 번만 <b>로그인</b>(처음이면 회원가입)하세요.</li>
+    </ol>
+  </div>
+
+  <!-- 컴퓨터 -->
+  <div class="card pane" id="paneDesktop">
+    <h2 style="margin:0">휴대폰에서 이 주소를 여세요</h2>
+    <p class="muted" style="margin:6px 0 0">이 링크를 카카오톡 등으로 보내고 휴대폰에서 열면 설치 방법이 나옵니다.</p>
+    <div class="link-row"><input type="text" id="shareUrl" readonly><button class="small" id="copyBtn">복사</button></div>
+    <p class="muted" style="margin:12px 0 0">컴퓨터에도 설치할 수 있습니다: Chrome·Edge 주소창 오른쪽의 설치 아이콘을 누르세요.</p>
+  </div>
+
+  <div class="tabs-mini no-print">
+    <span class="muted" style="font-size:.85rem;align-self:center">다른 기기 안내 보기:</span>
+    <span class="chip" data-show="paneIos">아이폰</span>
+    <span class="chip" data-show="paneAndroid">안드로이드</span>
+    <span class="chip" data-show="paneDesktop">링크 보내기</span>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3 style="margin:0 0 6px">알아 두세요</h3>
+    <ul style="margin:0;padding-left:18px;line-height:1.7">
+      <li>앱스토어·플레이스토어 설치가 아니라 <b>홈 화면에 추가</b>하는 방식입니다. 무료이고 업데이트는 자동입니다.</li>
+      <li>처음 가입한 사람은 <b>관리자가 수락</b>해야 쓸 수 있습니다.</li>
+      <li>한 번 로그인하면 같은 휴대폰에서는 자동으로 로그인됩니다.</li>
+    </ul>
+    <a class="big-btn" href="index.html" style="border:1px solid var(--line);color:var(--navy)">설치하지 않고 홈페이지로 가기</a>
+  </div>
+</main>
+<script>
+const UA = navigator.userAgent;
+const IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(UA);
+const INAPP = [["KAKAOTALK", "카카오톡"], ["NAVER.inapp", "네이버 앱"], ["Instagram", "인스타그램"], ["FBAN|FBAV", "페이스북"],
+  ["Line/", "라인"], ["DaumApps", "다음 앱"], ["Whale/.*Mobile.*inapp", "웨일 앱"]].find(([re]) => new RegExp(re).test(UA));
+const HERE = location.href.split("#")[0].split("?")[0];
+const show = (id) => document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", p.id === id));
+document.querySelectorAll("[data-show]").forEach((c) => c.addEventListener("click", () => show(c.dataset.show)));
+
+document.getElementById("shareUrl").value = HERE;
+document.getElementById("copyBtn").onclick = async () => {
+  try { await navigator.clipboard.writeText(HERE); } catch (e) { const i = document.getElementById("shareUrl"); i.select(); document.execCommand("copy"); }
+  document.getElementById("copyBtn").textContent = "복사됨";
+};
+
+/* 메신저 앱 안의 브라우저: 바깥 브라우저(Safari·Chrome)로 연다 */
+function openOutside() {
+  if (/KAKAOTALK/.test(UA)) location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(HERE);
+  else if (ANDROID) location.href = `intent://${HERE.replace(/^https?:\/\//, "")}#Intent;scheme=https;package=com.android.chrome;end`;
+}
+if (INAPP) {
+  document.getElementById("inappName").textContent = INAPP[1];
+  document.getElementById("inappHow").innerHTML = /KAKAOTALK/.test(UA) || ANDROID
+    ? `아래 버튼을 눌러 ${IOS ? "Safari" : "Chrome"}에서 다시 열어 주세요.`
+    : `오른쪽 위(또는 아래) <b>⋯</b> 메뉴에서 <b>Safari로 열기</b>(또는 <b>브라우저로 열기</b>)를 눌러 주세요.`;
+  document.getElementById("openOut").hidden = !(/KAKAOTALK/.test(UA) || ANDROID);
+  document.getElementById("openOut").onclick = openOutside;
+  show("paneInapp");
+  if (/KAKAOTALK/.test(UA) && !sessionStorage.getItem("triedOut")) { sessionStorage.setItem("triedOut", "1"); openOutside(); }
+} else if (IOS) {
+  const other = /CriOS|FxiOS|EdgiOS|Whale/.test(UA);
+  document.getElementById("iosNote").innerHTML = other
+    ? `지금 브라우저에서도 공유 버튼으로 설치할 수 있지만, 안 되면 <b>Safari</b>로 이 주소를 열어 주세요.`
+    : `<b>Safari</b>에서 아래 순서대로 하세요.`;
+  show("paneIos");
+} else if (ANDROID) {
+  show("paneAndroid");
+} else {
+  show("paneDesktop");
+}
+
+/* 안드로이드 Chrome: 바로 설치 버튼 */
+let evt = null;
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault(); evt = e;
+  document.getElementById("installBtn").hidden = false;
+  document.getElementById("androidWait").textContent = "위 버튼을 누르고 '설치'를 고르면 됩니다.";
+});
+document.getElementById("installBtn").onclick = async () => {
+  if (!evt) return;
+  evt.prompt();
+  const r = await evt.userChoice; evt = null;
+  document.getElementById("installBtn").hidden = true;
+  if (r.outcome === "accepted") document.getElementById("androidWait").textContent = "설치했습니다. 홈 화면의 '외과' 아이콘으로 여세요.";
+};
+addEventListener("appinstalled", () => {
+  document.getElementById("androidWait").textContent = "설치했습니다. 홈 화면의 '외과' 아이콘으로 여세요.";
+});
+</script>
+</body>
+</html>
