@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261209t">
-<script src="assets/app.js?v=261209t"></script>
-<script src="assets/preop-defaults.js?v=261209t"></script>
-<script src="assets/shared.js?v=261209t"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209u">
+<script src="assets/app.js?v=261209u"></script>
+<script src="assets/preop-defaults.js?v=261209u"></script>
+<script src="assets/shared.js?v=261209u"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -66,10 +66,10 @@
   .room-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .room-layout { grid-template-columns: 1fr; } }
   .room-palette { margin-bottom: 8px; }
-  .room { position: relative; isolation: isolate; aspect-ratio: 4 / 3; container-type: inline-size; overflow: hidden; user-select: none;
+  .room { position: relative; isolation: isolate; aspect-ratio: 10 / 9; container-type: inline-size; overflow: hidden; user-select: none;
     border: 2px solid #9aa5b1; border-radius: 6px; background-color: #fbfcfd;
     background-image: linear-gradient(#eef1f4 1px, transparent 1px), linear-gradient(90deg, #eef1f4 1px, transparent 1px);
-    background-size: 5% 6.667%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    background-size: 5% 5.556%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @media (max-width: 600px) { .room { --k: 1.3; } .piece { font-size: max(9px, 2cqw); } }
   .room-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; color: var(--muted); font-size: .9rem; pointer-events: none; }
   .piece { position: absolute; z-index: 1; width: calc(var(--w) * var(--k, 1) * 1cqw); height: calc(var(--h) * var(--k, 1) * 1cqw);
@@ -156,7 +156,7 @@ const ROOM_KINDS = [
   { k: "surgeon", label: "집도의", w: 7, h: 7, x: 50, y: 66, cls: "person" },
   { k: "assist", label: "보조의", w: 7, h: 7, x: 50, y: 34, cls: "person" },
   { k: "anesthetist", label: "마취자", w: 7, h: 7, x: 18, y: 34, cls: "person" },
-  { k: "door", label: "출입문", w: 14, h: 3, x: 1.5, y: 90.6, r: 90, cls: "door" },   // 왼쪽 벽 맨 아래 (세로로 세움)
+  { k: "door", label: "출입문", w: 14, h: 3, x: 1.5, y: 92.2, r: 90, cls: "door" },   // 왼쪽 벽 맨 아래 (세로로 세움)
 ];
 const CUSTOM_KIND = { k: "custom", w: 11, h: 8, x: 50, y: 20, cls: "dev" };
 const kindOf = (it) => ROOM_KINDS.find((k) => k.k === it.k) || CUSTOM_KIND;
@@ -214,11 +214,14 @@ S.roomPresets ||= [];
 /* 빠진 칸을 채운다. 예전 '보조·담당' 칸의 이름은 주치의로 옮긴다 */
 /* 출입문은 왼쪽 벽 맨 아래에 세로로 둔다. 예전에 가로로 놓인 문은 한 번만 옮긴다 (그 뒤 직접 돌린 것은 그대로) */
 function fixDoor(it) {
-  if (!it || it.k !== "door" || it.up) return;
+  if (!it || it.k !== "door") return;
+  /* 수술방을 세로로 늘린 뒤(4:3 → 10:9) 예전 기본 자리에 있던 문을 다시 맨 아래에 붙인다 */
+  if (it.up === 1 && it.x === 1.5 && it.y === 90.6 && (it.s || 1) === 1) it.y = 92.2;
+  if (it.up) return;
   it.up = 1;
   if ((it.r || 0) % 180 !== 0) return;
   const sc = it.s || 1, r1 = (v) => Math.round(v * 10) / 10;
-  it.r = 90; it.x = r1(1.5 * sc); it.y = r1(100 - 9.4 * sc);
+  it.r = 90; it.x = r1(1.5 * sc); it.y = r1(100 - 7.8 * sc);
 }
 function fixList(l) {
   l.inst ||= {}; l.ready ||= {}; l.preset ||= "";
