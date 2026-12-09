@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261209r">
-<script src="assets/app.js?v=261209r"></script>
-<script src="assets/preop-defaults.js?v=261209r"></script>
-<script src="assets/shared.js?v=261209r"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209s">
+<script src="assets/app.js?v=261209s"></script>
+<script src="assets/preop-defaults.js?v=261209s"></script>
+<script src="assets/shared.js?v=261209s"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -156,7 +156,7 @@ const ROOM_KINDS = [
   { k: "surgeon", label: "집도의", w: 7, h: 7, x: 50, y: 66, cls: "person" },
   { k: "assist", label: "보조의", w: 7, h: 7, x: 50, y: 34, cls: "person" },
   { k: "anesthetist", label: "마취자", w: 7, h: 7, x: 18, y: 34, cls: "person" },
-  { k: "door", label: "출입문", w: 14, h: 3, x: 50, y: 97, cls: "door" },
+  { k: "door", label: "출입문", w: 14, h: 3, x: 1.5, y: 90.6, r: 90, cls: "door" },   // 왼쪽 벽 맨 아래 (세로로 세움)
 ];
 const CUSTOM_KIND = { k: "custom", w: 11, h: 8, x: 50, y: 20, cls: "dev" };
 const kindOf = (it) => ROOM_KINDS.find((k) => k.k === it.k) || CUSTOM_KIND;
@@ -738,7 +738,7 @@ bindActions({
       if (!selPiece()) UI.roomSel = null;
     } else {
       const kd = ROOM_KINDS.find((k) => k.k === d.v);
-      const it = { id: uid(), k: d.v, ...freeSpot(R, kd.x, kd.y), r: 0, s: 1 };
+      const it = { id: uid(), k: d.v, ...freeSpot(R, kd.x, kd.y), r: kd.r || 0, s: 1 };
       R.items.push(it); UI.roomSel = it.id;
     }
     save();
