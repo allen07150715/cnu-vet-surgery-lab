@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261209s">
-<script src="assets/app.js?v=261209s"></script>
-<script src="assets/preop-defaults.js?v=261209s"></script>
-<script src="assets/shared.js?v=261209s"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209t">
+<script src="assets/app.js?v=261209t"></script>
+<script src="assets/preop-defaults.js?v=261209t"></script>
+<script src="assets/shared.js?v=261209t"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -66,7 +66,7 @@
   .room-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .room-layout { grid-template-columns: 1fr; } }
   .room-palette { margin-bottom: 8px; }
-  .room { position: relative; aspect-ratio: 4 / 3; container-type: inline-size; overflow: hidden; user-select: none;
+  .room { position: relative; isolation: isolate; aspect-ratio: 4 / 3; container-type: inline-size; overflow: hidden; user-select: none;
     border: 2px solid #9aa5b1; border-radius: 6px; background-color: #fbfcfd;
     background-image: linear-gradient(#eef1f4 1px, transparent 1px), linear-gradient(90deg, #eef1f4 1px, transparent 1px);
     background-size: 5% 6.667%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -91,7 +91,7 @@
   .piece.ctable svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .piece.ctable path { fill: #e4e9ef; stroke: #6b7c8f; stroke-width: 1.5px; stroke-linejoin: round; }
   .piece.ctable span { position: relative; top: -17%; }
-  .piece.sel { z-index: 6; outline: 3px solid var(--teal); outline-offset: 2px; }
+  .piece.sel { outline: 3px solid var(--teal); outline-offset: 2px; }
   .piece.dragging { cursor: grabbing; opacity: .85; }
   .room-tools { margin-top: 8px; min-height: 34px; }
 
@@ -212,14 +212,24 @@ if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S
 migrate();
 S.roomPresets ||= [];
 /* 빠진 칸을 채운다. 예전 '보조·담당' 칸의 이름은 주치의로 옮긴다 */
+/* 출입문은 왼쪽 벽 맨 아래에 세로로 둔다. 예전에 가로로 놓인 문은 한 번만 옮긴다 (그 뒤 직접 돌린 것은 그대로) */
+function fixDoor(it) {
+  if (!it || it.k !== "door" || it.up) return;
+  it.up = 1;
+  if ((it.r || 0) % 180 !== 0) return;
+  const sc = it.s || 1, r1 = (v) => Math.round(v * 10) / 10;
+  it.r = 90; it.x = r1(1.5 * sc); it.y = r1(100 - 9.4 * sc);
+}
 function fixList(l) {
   l.inst ||= {}; l.ready ||= {}; l.preset ||= "";
   l.room ||= { items: [], done: false, preset: "" };
+  l.room.items.forEach(fixDoor);
   ["surgeon", "attending", "subAttending", "anesthetist"].forEach((k) => (l[k] ??= ""));
   if (l.assistant) { if (!l.attending) l.attending = l.assistant; }
   delete l.assistant;
 }
 S.lists.forEach(fixList);
+S.roomPresets.forEach((p) => (p.items || []).forEach(fixDoor));
 
 const save = () => { Store.set("preop", S); keepFocus(render); };
 const cur = () => S.lists.find((l) => l.id === S.selected);
@@ -385,8 +395,10 @@ const CTABLE_SVG = `<svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hi
 function pieceHTML(it) {
   const kd = kindOf(it), s = it.s || 1, r = ((it.r || 0) % 360 + 360) % 360;
   const lr = r > 90 && r <= 270 ? 180 : 0;   // 글자가 거꾸로 서지 않게
+  /* 겹칠 때 위·아래: 사람 > 환자 > 장비 순서가 기본이고, '앞으로·뒤로'로 정한 순서(z)가 먼저다 */
+  const z = (it.z || 0) * 10 + (kd.cls?.includes("person") ? 4 : kd.k === "patient" ? 3 : 1);
   return `<div class="piece ${kd.cls || ""} ${UI.roomSel === it.id ? "sel" : ""}" data-piece="${it.id}" title="${esc(pieceName(it))}"
-    style="left:${it.x}%;top:${it.y}%;--w:${kd.w * s};--h:${kd.h * s};--r:${r}deg;--lr:${lr}deg">${kd.k === "patient" ? `<i class="head"><b>머리</b></i>` : ""}${kd.k === "ctable" ? CTABLE_SVG : ""}<span>${esc(pieceName(it))}</span></div>`;
+    style="z-index:${z};left:${it.x}%;top:${it.y}%;--w:${kd.w * s};--h:${kd.h * s};--r:${r}deg;--lr:${lr}deg">${kd.k === "patient" ? `<i class="head"><b>머리</b></i>` : ""}${kd.k === "ctable" ? CTABLE_SVG : ""}<span>${esc(pieceName(it))}</span></div>`;
 }
 
 function renderRoom(l) {
@@ -410,9 +422,11 @@ function renderRoom(l) {
           <button class="small" data-act="roomRot" data-v="45" title="오른쪽으로 45° 돌리기">↻ 돌리기</button>
           <button class="small" data-act="roomSize" data-v="-0.1">작게</button>
           <button class="small" data-act="roomSize" data-v="0.1">크게</button>
+          <button class="small" data-act="roomZ" data-v="1" title="겹친 장비 위로 올리기">▲ 위로</button>
+          <button class="small" data-act="roomZ" data-v="-1" title="겹친 장비 아래로 내리기">▼ 아래로</button>
           <button class="small" data-act="roomDup">하나 더</button>
           <button class="small link" data-act="roomDel">배치도에서 빼기</button>`
-          : `<span class="muted" style="font-size:.85rem">배치도의 장비를 누르면 돌리기·크기·빼기 버튼이 나옵니다. 컴퓨터에서는 키보드 화살표로도 옮길 수 있습니다.</span>`}</div>
+          : `<span class="muted" style="font-size:.85rem">배치도의 장비를 누르면 돌리기·크기·위아래·빼기 버튼이 나옵니다. 컴퓨터에서는 키보드 화살표로도 옮길 수 있습니다.</span>`}</div>
       </div>
       <aside class="preset-panel no-print">
         <h4>저장된 세팅</h4>
@@ -738,7 +752,7 @@ bindActions({
       if (!selPiece()) UI.roomSel = null;
     } else {
       const kd = ROOM_KINDS.find((k) => k.k === d.v);
-      const it = { id: uid(), k: d.v, ...freeSpot(R, kd.x, kd.y), r: kd.r || 0, s: 1 };
+      const it = { id: uid(), k: d.v, ...freeSpot(R, kd.x, kd.y), r: kd.r || 0, s: 1, ...(d.v === "door" ? { up: 1 } : {}) };
       R.items.push(it); UI.roomSel = it.id;
     }
     save();
@@ -752,6 +766,13 @@ bindActions({
     R.items.push(it); UI.roomSel = it.id; save();
   },
   roomRot(d) { const it = selPiece(); if (!it) return; it.r = (((it.r || 0) + Number(d.v)) % 360 + 360) % 360; save(); },
+  /* 겹친 장비 중 맨 위(▲)나 맨 아래(▼)로 */
+  roomZ(d) {
+    const it = selPiece(); if (!it) return;
+    const others = cur().room.items.filter((i) => i.id !== it.id).map((i) => i.z || 0);
+    it.z = Number(d.v) > 0 ? Math.max(0, ...others) + 1 : Math.min(0, ...others) - 1;
+    save();
+  },
   roomSize(d) { const it = selPiece(); if (!it) return; it.s = Math.round(Math.max(0.5, Math.min(2.5, (it.s || 1) + Number(d.v))) * 10) / 10; save(); },
   roomDup() {
     const it = selPiece(); if (!it) return;
@@ -837,7 +858,7 @@ addEventListener("storage", (e) => {
   if (e.key !== "lab:preop" || !e.newValue) return;
   S = Store.get("preop", PREOP_DEFAULT);
   if (S.presets && !Array.isArray(S.presets)) { S.oldPresets = S.presets; delete S.presets; }
-  migrate(); S.roomPresets ||= []; S.lists.forEach(fixList);
+  migrate(); S.roomPresets ||= []; S.lists.forEach(fixList); S.roomPresets.forEach((p) => (p.items || []).forEach(fixDoor));
   if (!UI.drag) keepFocus(render);   // 장비를 끌고 있으면 놓을 때 다시 그린다
 });
 document.addEventListener("DOMContentLoaded", () => { localStorage.setItem("lab:preop", JSON.stringify(S)); render(); });
