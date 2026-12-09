@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261209n">
-<script src="assets/app.js?v=261209n"></script>
-<script src="assets/cadaver-common.js?v=261209n"></script>
-<script src="assets/photos.js?v=261209n"></script>
-<script src="assets/shared.js?v=261209n"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209o">
+<script src="assets/app.js?v=261209o"></script>
+<script src="assets/cadaver-common.js?v=261209o"></script>
+<script src="assets/photos.js?v=261209o"></script>
+<script src="assets/shared.js?v=261209o"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -136,7 +136,7 @@ S.reports = S.reports.map((r) => {
 
 
 /* ---------- 그리기 ---------- */
-/* 이 보고서를 시작한 실습 물품 반출 기록 → 그 기록으로 돌아가는 주소 */
+/* 이 보고서를 시작한 실습용 반출 기록 → 그 기록으로 돌아가는 주소 */
 function backHref(r) {
   const e = r && (Store.get("checkout", { entries: [] }).entries || []).find((x) => x.reportId === r.id);
   return e ? `checkout.html#e-${e.id}` : "checkout.html";
@@ -145,15 +145,15 @@ function backHref(r) {
 function renderHero() {
   const r = cur(), n = r ? doneCount(r) : 0;
   document.getElementById("hero").innerHTML = `
-    <a class="back no-print" href="${backHref(r)}">← 실습 물품 반출로 돌아가기</a>
+    <a class="back no-print" href="${backHref(r)}">← 실습용 반출로 돌아가기</a>
     <h1>카데바 실습 보고서</h1>
     <p>${r ? "Canine Cadaver Training Report · 작성한 뒤 미리보기로 확인하고 파일로 저장하거나 인쇄하세요."
-      : "보고서는 실습 물품 반출 기록에서 '보고서 쓰기'를 눌러 시작합니다. 실습자·날짜·카데바 번호·술기·기구 사진이 미리 채워집니다."}</p>
+      : "보고서는 실습용 반출 기록에서 '보고서 쓰기'를 눌러 시작합니다. 실습자·날짜·카데바 번호·술기·기구 사진이 미리 채워집니다."}</p>
     ${r ? `<div class="hero-row">
       <div class="seg"><button class="${S.mode === "edit" ? "on" : ""}" data-act="mode" data-m="edit">작성</button><button class="${S.mode === "preview" ? "on" : ""}" data-act="mode" data-m="preview">미리보기</button></div>
       <div class="hero-bar"><span style="width:${(n / SECTIONS.length) * 100}%"></span></div>
       <span class="hero-count">${n} / ${SECTIONS.length} 완료</span>
-    </div>` : `<div class="hero-row"><a class="btn primary" href="checkout.html">실습 물품 반출로 가기 →</a></div>`}`;
+    </div>` : `<div class="hero-row"><a class="btn primary" href="checkout.html">실습용 반출로 가기 →</a></div>`}`;
 }
 
 function renderList() {
@@ -174,7 +174,7 @@ function renderList() {
           <td>${esc(r.date)}</td><td>${esc(r.trainee) || "-"}</td><td>${esc(procText(r.procedure)) || "-"}</td><td>${esc(r.cadaverNo) || "-"}</td>
           <td>${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span></td>
           <td><button class="link" data-act="del" data-id="${r.id}" title="삭제">✕</button></td></tr>`; }).join("")}
-    </table>` : `<p class="muted">보고서가 없습니다. 실습 물품 반출 기록에서 '보고서 쓰기'를 누르면 여기에 생깁니다.</p>`}
+    </table>` : `<p class="muted">보고서가 없습니다. 실습용 반출 기록에서 '보고서 쓰기'를 누르면 여기에 생깁니다.</p>`}
     <p class="muted" style="margin:8px 0 0">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다. 술기별 횟수와 사람별 기록은 <a href="cadaver-summary.html">실습 현황</a>에서 봅니다.</p>`;
 }
 
@@ -495,7 +495,7 @@ addEventListener("storage", (e) => {
   loadPhotos();   // 다른 사람이 올린 사진도 받아 온다
   keepFocus(render);
 });
-/* 실습 물품 반출 기록에서 '보고서 쓰기'로 들어오면 그 기록(실습자·날짜·카데바 번호·술기·기구 사진)으로 새 보고서를 시작한다 */
+/* 실습용 반출 기록에서 '보고서 쓰기'로 들어오면 그 기록(실습자·날짜·카데바 번호·술기·기구 사진)으로 새 보고서를 시작한다 */
 async function startFromCheckout(id) {
   const co = Store.get("checkout", { entries: [] });
   const e = (co.entries || []).find((x) => x.id === id);

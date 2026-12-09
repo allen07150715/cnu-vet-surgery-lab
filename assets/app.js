@@ -49,7 +49,7 @@ const NAV = [
   ["index.html", "홈"],
   ["graduation.html", "졸업요건"],
   ["preop.html", "수술 전 체크리스트"],
-  ["checkout.html", "실습 물품 반출"],
+  ["checkout.html", "실습용 반출"],
   ["cadaver-summary.html", "실습 현황"],
   ["gaedang.html", "개당"],
   ["todang.html", "토당"],
@@ -59,7 +59,7 @@ const NAV = [
 
 function renderChrome() {
   const here = location.pathname.split("/").pop() || "index.html";
-  /* 카데바 실습 보고서는 실습 물품 반출 기록에서 들어가는 페이지라 그 메뉴를 켠다 */
+  /* 카데바 실습 보고서는 실습용 반출 기록에서 들어가는 페이지라 그 메뉴를 켠다 */
   const on = here === "cadaver.html" ? "checkout.html" : here;
   const header = document.createElement("header");
   header.className = "site-header";
