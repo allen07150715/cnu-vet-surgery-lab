@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>회원 관리</title>
+<link rel="stylesheet" href="assets/style.css?v=261209g">
+<script src="assets/app.js?v=261209g"></script>
+<script src="assets/shared.js?v=261209g"></script>
+<style>
+  .user-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .temp-pw { font-size: 1.1rem; letter-spacing: .08em; }
+  td .badge { margin-left: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>회원 관리</h1>
+      <p>가입 신청을 수락하거나 거절하고, 회원의 역할과 비밀번호를 관리합니다. 관리자만 볼 수 있습니다.</p>
+    </div>
+    <div class="toolbar"><button data-act="reload">새로 고침</button></div>
+  </div>
+  <div id="msg"></div>
+  <div class="card" id="pending"></div>
+  <div class="card" id="members"></div>
+</main>
+<script>
+const UI = { users: null, armed: null, msg: "", warn: false, busy: false };
+const fmtDay = (iso) => (iso ? iso.slice(0, 10) : "-");
+
+function armed(key) {
+  if (UI.armed === key) { UI.armed = null; return true; }
+  UI.armed = key;
+  clearTimeout(UI.armT);
+  UI.armT = setTimeout(() => { UI.armed = null; render(); }, 4000);
+  render();
+  return false;
+}
+const ask = (key, normal, sure) => (UI.armed === key ? sure : normal);
+const ERR = { self: "자기 계정은 지울 수 없습니다.", lastadmin: "관리자가 한 명만 남아 일반 회원으로 바꿀 수 없습니다.",
+  admin: "관리자만 할 수 있습니다.", auth: "다시 로그인해 주세요." };
+
+function render() {
+  document.getElementById("msg").innerHTML = UI.msg ? `<div class="notice ${UI.warn ? "" : "info"}">${UI.msg}</div>` : "";
+  const me = Shared.user;
+  if (!Shared.on || !me || me.role !== "admin") {
+    document.getElementById("pending").innerHTML = `<div class="empty">관리자로 로그인해야 볼 수 있습니다.</div>`;
+    document.getElementById("members").innerHTML = "";
+    return;
+  }
+  if (!UI.users) {
+    document.getElementById("pending").innerHTML = `<div class="empty">회원 목록을 불러오는 중…</div>`;
+    document.getElementById("members").innerHTML = "";
+    return;
+  }
+  const pend = UI.users.filter((u) => u.status !== "active");
+  const act = UI.users.filter((u) => u.status === "active");
+  document.getElementById("pending").innerHTML = `<h2>가입 신청 <span class="muted">(${pend.length}명)</span></h2>
+    ${pend.length ? `<div style="overflow-x:auto"><table>
+      <tr><th>이름</th><th>아이디</th><th>신청일</th><th></th></tr>
+      ${pend.map((u) => `<tr><td><b>${esc(u.name)}</b>${allMemberNames().includes(u.name) ? "" : ` <span class="badge warn" title="구성원 명단에 없는 이름입니다">명단에 없음</span>`}</td>
+        <td>${esc(u.id)}</td><td>${fmtDay(u.created)}</td>
+        <td><div class="user-actions">
+          <button class="small primary" data-act="approve" data-id="${esc(u.id)}">수락</button>
+          <button class="small" data-act="remove" data-id="${esc(u.id)}">${ask(`rm:${u.id}`, "거절", "한 번 더 누르면 거절")}</button>
+        </div></td></tr>`).join("")}
+    </table></div>` : `<p class="muted" style="margin:0">기다리는 가입 신청이 없습니다.</p>`}`;
+  document.getElementById("members").innerHTML = `<h2>회원 <span class="muted">(${act.length}명)</span></h2>
+    <div style="overflow-x:auto"><table>
+      <tr><th>이름</th><th>아이디</th><th>가입일</th><th></th></tr>
+      ${act.map((u) => `<tr><td><b>${esc(u.name)}</b>${u.role === "admin" ? `<span class="badge ok">관리자</span>` : ""}${u.id === me.id ? `<span class="badge">나</span>` : ""}</td>
+        <td>${esc(u.id)}</td><td>${fmtDay(u.created)}</td>
+        <td><div class="user-actions">
+          <button class="small" data-act="role" data-id="${esc(u.id)}" data-v="${u.role === "admin" ? "member" : "admin"}">${u.role === "admin" ? "일반 회원으로" : "관리자로"}</button>
+          <button class="small" data-act="resetPw" data-id="${esc(u.id)}">${ask(`pw:${u.id}`, "비밀번호 초기화", "한 번 더 누르면 초기화")}</button>
+          ${u.id === me.id ? "" : `<button class="small link" data-act="remove" data-id="${esc(u.id)}">${ask(`rm:${u.id}`, "삭제", "한 번 더 누르면 삭제")}</button>`}
+        </div></td></tr>`).join("")}
+    </table></div>
+    <p class="muted" style="margin:8px 0 0">삭제한 회원은 바로 로그아웃되고 다시 가입 신청해야 합니다. 비밀번호를 초기화하면 임시 비밀번호가 나오니 본인에게 알려 주세요.</p>`;
+}
+
+async function load() {
+  try { UI.users = (await Shared.call({ op: "users" })).users; }
+  catch (e) { UI.msg = ERR[e.code] || "회원 목록을 불러오지 못했습니다."; UI.warn = true; }
+  render();
+}
+async function run(body, okMsg) {
+  if (UI.busy) return;
+  UI.busy = true;
+  try {
+    const r = await Shared.call(body);
+    UI.msg = typeof okMsg === "function" ? okMsg(r) : okMsg; UI.warn = false;
+    await load();
+  } catch (e) { UI.msg = ERR[e.code] || "처리하지 못했습니다. 다시 해 주세요."; UI.warn = true; render(); }
+  UI.busy = false;
+}
+const nameOf = (id) => esc(UI.users.find((u) => u.id === id)?.name || id);
+
+bindActions({
+  reload() { UI.msg = ""; load(); },
+  approve(d) { run({ op: "approve", id: d.id }, `${nameOf(d.id)} 님의 가입을 수락했습니다.`); },
+  remove(d) { if (!armed(`rm:${d.id}`)) return; const n = nameOf(d.id); run({ op: "remove", id: d.id }, `${n} 님을 목록에서 지웠습니다.`); },
+  role(d) { run({ op: "setRole", id: d.id, role: d.v }, `${nameOf(d.id)} 님을 ${d.v === "admin" ? "관리자로" : "일반 회원으로"} 바꿨습니다.`); },
+  resetPw(d) {
+    if (!armed(`pw:${d.id}`)) return;
+    const n = nameOf(d.id);
+    run({ op: "resetPw", id: d.id }, (r) => `${n} 님의 임시 비밀번호: <b class="temp-pw">${esc(r.temp)}</b><br>본인에게 알려 주고, 로그인한 뒤 위쪽 이름을 눌러 비밀번호를 바꾸게 해 주세요.`);
+  },
+});
+document.addEventListener("DOMContentLoaded", () => { render(); if (Shared.user?.role === "admin") load(); });
+</script>
+</body>
+</html>

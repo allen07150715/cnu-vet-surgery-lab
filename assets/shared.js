@@ -1,6 +1,7 @@
 /* 공유 저장소 연결: 연구실 사람들이 같은 기록과 사진을 함께 보고 고친다.
    SHARED_API_URL 이 비어 있으면 예전처럼 이 브라우저에만 저장한다.
-   기록은 Google 스프레드시트, 사진은 Google 드라이브에 저장된다 (server/apps-script.gs). */
+   기록은 Google 스프레드시트, 사진은 Google 드라이브에 저장된다 (server/apps-script.gs).
+   각자 아이디·비밀번호로 로그인하고, 회원가입은 관리자가 수락해야 쓸 수 있다. */
 const SHARED_API_URL = "https://script.google.com/macros/s/AKfycbz6yXbzI6nrkS62pKDpILiw3Rgl3nEp6t_JWGjPIEnBuw2sNy4a-UwQIRC73cqQR0k_7A/exec";
 
 /* 페이지마다 함께 쓰는 부분. lists 는 항목(id)마다, docs 는 통째로 주고받는다.
@@ -17,7 +18,8 @@ const SHARED_SPEC = {
 const Shared = (() => {
   const url = SHARED_API_URL.trim();
   const on = !!url;
-  const META = "labsync:meta", PW = "labsync:pw";
+  const META = "labsync:meta", TOK = "labsync:tok", USER = "labsync:user";
+  localStorage.removeItem("labsync:pw");   // 예전 공용 비밀번호 방식에서 남은 값
   const POLL_MS = 15000;
   let meta = readMeta();
   let pushTimer = null, busy = false, again = false, status = "ok", lastErr = "";
@@ -32,7 +34,8 @@ const Shared = (() => {
     return { url, rev: 0, snap: {}, ready: false };
   }
   const saveMeta = () => localStorage.setItem(META, JSON.stringify(meta));
-  const pw = () => localStorage.getItem(PW) || "";
+  const tok = () => localStorage.getItem(TOK) || "";
+  const user = () => { try { return JSON.parse(localStorage.getItem(USER) || "null"); } catch (e) { return null; } };
 
   /* 짧은 해시 (바뀌었는지만 비교) */
   function hash(s) {
@@ -47,7 +50,7 @@ const Shared = (() => {
   }
 
   async function call(body) {
-    const res = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, pw: pw() }) });
+    const res = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, tok: tok() }) });
     const data = await res.json();
     if (!data.ok) { const e = new Error(data.error || "server"); e.code = data.error; throw e; }
     return data;
@@ -68,7 +71,7 @@ const Shared = (() => {
 
   /* 내 기기에서 바뀐 것만 골라 올린다 */
   async function push() {
-    if (!on || !meta.ready || !pw()) return;
+    if (!on || !meta.ready || !tok()) return;
     const items = [], next = {};
     Object.keys(SHARED_SPEC).forEach((store) => {
       const rec = records(store, local(store));
@@ -148,7 +151,7 @@ const Shared = (() => {
   }
 
   async function cycle() {
-    if (!on || !meta.ready || !pw()) return;
+    if (!on || !meta.ready || !tok()) return;
     if (busy) { again = true; return; }
     busy = true;
     meta = readMeta();   // 같은 브라우저의 다른 탭이 먼저 받아 간 내용을 반영한다
@@ -158,8 +161,8 @@ const Shared = (() => {
       setStatus("ok");
       if (!synced) { synced = true; waiting.splice(0).forEach((f) => f()); }
     } catch (e) {
-      if (e.code === "auth") { localStorage.removeItem(PW); showLogin("비밀번호가 바뀌었습니다. 새 비밀번호를 넣어 주세요."); }
-      setStatus("off", e.code === "auth" ? "비밀번호 확인 필요" : "연결 안 됨");
+      if (e.code === "auth") { localStorage.removeItem(TOK); showLogin("로그인이 끝났습니다. 다시 로그인해 주세요."); }
+      setStatus("off", e.code === "auth" ? "로그인 필요" : "연결 안 됨");
     } finally {
       busy = false;
       if (again) { again = false; setTimeout(cycle, 0); }
@@ -167,48 +170,137 @@ const Shared = (() => {
   }
   const soon = () => { clearTimeout(pushTimer); pushTimer = setTimeout(cycle, 700); };
 
-  /* ---------- 화면: 연결 상태 표시와 비밀번호 입력 ---------- */
+  /* ---------- 화면: 연결 상태 표시, 로그인·회원가입, 내 계정 ---------- */
   function setStatus(s, msg = "") {
     status = s; lastErr = msg;
     const b = document.getElementById("syncBadge");
     if (!b) return;
+    const u = user(), who = u && tok() ? ` · ${u.name}` : "";
     b.className = `sync-badge ${s}`;
-    b.textContent = s === "saving" ? "공유 저장 중…" : msg === "로그인 필요" ? "로그인 필요" : s === "off" ? `공유 ${msg || "연결 안 됨"} · 이 기기에 임시 저장` : "공유됨";
-    b.title = s === "off" ? "연결되면 이 기기에서 고친 내용을 자동으로 올립니다." : "연구실 사람들과 같은 기록을 보고 있습니다.";
+    b.textContent = s === "saving" ? `공유 저장 중…${who}` : msg === "로그인 필요" ? "로그인 필요" : s === "off" ? `공유 ${msg || "연결 안 됨"} · 이 기기에 임시 저장` : `공유됨${who}`;
+    b.title = s === "off" ? "연결되면 이 기기에서 고친 내용을 자동으로 올립니다." : "누르면 내 계정 메뉴가 열립니다.";
   }
 
-  function showLogin(msg = "") {
-    if (document.getElementById("syncLogin")) { document.getElementById("syncLoginMsg").textContent = msg; return; }
+  const ERR = {
+    auth: "아이디 또는 비밀번호가 맞지 않습니다.",
+    pending: "아직 관리자가 가입을 수락하지 않았습니다. 수락되면 로그인할 수 있습니다.",
+    locked: "비밀번호를 여러 번 틀려 잠시 막혔습니다. 10분 뒤에 다시 해 주세요.",
+    setup: "공유 저장소의 설정 비밀번호가 아직 정해지지 않았습니다. 관리자에게 알려 주세요.",
+    first: "첫 관리자 계정입니다. 설정 비밀번호를 넣어 주세요.",
+    id: "아이디는 영어 소문자·숫자·_·- 로 3~20자입니다.",
+    name: "이름을 적어 주세요.",
+    pw: "비밀번호는 6자 이상입니다.",
+    taken: "이미 쓰는 아이디입니다. 다른 아이디를 골라 주세요.",
+    old: "지금 비밀번호가 맞지 않습니다.",
+  };
+  const errText = (e) => ERR[e.code] || "공유 저장소에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.";
+  const escH = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function showLogin(msg = "", mode = "login") {
+    document.getElementById("syncLogin")?.remove();
+    const names = typeof allMemberNames === "function" ? allMemberNames() : [];
     const box = document.createElement("div");
     box.id = "syncLogin";
     box.className = "sync-login";
-    box.innerHTML = `<form class="card">
-        <h2>${typeof LAB !== "undefined" ? LAB.name : "연구실"}</h2>
-        <p class="muted">연구실 사람들이 함께 쓰는 기록입니다. 연구실 비밀번호를 넣어 주세요.<br>이 기기에서는 한 번만 넣으면 됩니다.</p>
-        <input type="password" id="syncPw" autocomplete="current-password" placeholder="연구실 비밀번호" required>
-        <p class="errors" id="syncLoginMsg">${msg}</p>
-        <button class="primary" type="submit">들어가기</button>
+    box.innerHTML = `<form class="card" novalidate>
+        <h2>${typeof LAB !== "undefined" ? escH(LAB.name) : "연구실"}</h2>
+        <div class="chips" style="margin:6px 0 4px">
+          <span class="chip ${mode === "login" ? "on" : ""}" data-mode="login">로그인</span>
+          <span class="chip ${mode === "signup" ? "on" : ""}" data-mode="signup">회원가입</span>
+        </div>
+        ${mode === "login" ? `
+          <p class="muted">연구실 사람들이 함께 쓰는 기록입니다. 내 아이디로 로그인해 주세요.</p>
+          <input type="text" id="syncId" autocomplete="username" autocapitalize="off" placeholder="아이디" required>
+          <input type="password" id="syncPw" autocomplete="current-password" placeholder="비밀번호" required>`
+        : `
+          <p class="muted">가입을 신청하면 관리자가 수락한 뒤부터 로그인할 수 있습니다.</p>
+          <input type="text" id="syncName" list="syncNames" placeholder="이름 (예: 김영진)" required>
+          <datalist id="syncNames">${names.map((n) => `<option value="${escH(n)}">`).join("")}</datalist>
+          <input type="text" id="syncId" autocomplete="username" autocapitalize="off" placeholder="아이디 (영어 소문자·숫자 3~20자)" required>
+          <input type="password" id="syncPw" autocomplete="new-password" placeholder="비밀번호 (6자 이상)" required>
+          <input type="password" id="syncPw2" autocomplete="new-password" placeholder="비밀번호 확인" required>
+          <input type="password" id="syncSetup" placeholder="설정 비밀번호 (첫 관리자만)" style="display:none">`}
+        <p class="errors" id="syncLoginMsg">${escH(msg)}</p>
+        <button class="primary" type="submit">${mode === "login" ? "로그인" : "가입 신청"}</button>
       </form>`;
     document.body.append(box);
-    const input = box.querySelector("#syncPw");
-    setTimeout(() => input.focus(), 50);
+    box.querySelectorAll("[data-mode]").forEach((c) => c.addEventListener("click", () => showLogin("", c.dataset.mode)));
+    const first = box.querySelector(mode === "login" ? "#syncId" : "#syncName");
+    setTimeout(() => first.focus(), 50);
     box.querySelector("form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = box.querySelector("button"), m = box.querySelector("#syncLoginMsg");
-      localStorage.setItem(PW, input.value);
+      const v = (id) => (box.querySelector(id)?.value || "");
+      const id = v("#syncId").trim().toLowerCase(), pw = v("#syncPw");
+      if (mode === "signup" && pw !== v("#syncPw2")) { m.textContent = "비밀번호 확인이 맞지 않습니다."; return; }
       btn.disabled = true; m.textContent = "확인하는 중…";
       try {
+        if (mode === "signup") {
+          const setup = box.querySelector("#syncSetup");
+          const r = await call({ op: "signup", id, pw, name: v("#syncName").trim(), setup: setup.value });
+          if (r.status === "pending") {
+            box.querySelector("form").innerHTML = `<h2>가입 신청을 보냈습니다</h2>
+              <p>관리자가 수락하면 <b>${escH(id)}</b> 아이디로 로그인할 수 있습니다.</p>
+              <button class="primary" type="button" id="syncBack">로그인 화면으로</button>`;
+            box.querySelector("#syncBack").addEventListener("click", () => showLogin("", "login"));
+            return;
+          }
+        }
+        const r = await call({ op: "login", id, pw });
+        localStorage.setItem(TOK, r.tok);
+        localStorage.setItem(USER, JSON.stringify(r.user));
         if (!meta.ready) { m.textContent = "공유 기록을 불러오는 중…"; await firstSync(); }
-        else await call({ op: "ping" });
         location.reload();
       } catch (err) {
-        localStorage.removeItem(PW);
         btn.disabled = false;
-        m.textContent = err.code === "auth" ? "비밀번호가 맞지 않습니다."
-          : err.code === "setup" ? "공유 저장소에 비밀번호가 아직 설정되지 않았습니다. 관리자에게 알려 주세요."
-          : "공유 저장소에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.";
+        if (err.code === "first") { const f = box.querySelector("#syncSetup"); f.style.display = ""; f.focus(); }
+        m.textContent = errText(err);
       }
     });
+  }
+
+  /* 상태 표시를 누르면 여는 내 계정 메뉴 */
+  function toggleMenu() {
+    const old = document.getElementById("acctMenu");
+    if (old) { old.remove(); return; }
+    const u = user();
+    if (!u || !tok()) { showLogin(); return; }
+    const b = document.getElementById("syncBadge"), r = b.getBoundingClientRect();
+    const menu = document.createElement("div");
+    menu.id = "acctMenu";
+    menu.className = "acct-menu card";
+    menu.style.top = `${r.bottom + window.scrollY + 6}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.left + window.scrollX, document.documentElement.clientWidth - 280))}px`;
+    menu.innerHTML = `<p style="margin:0 0 8px"><b>${escH(u.name)}</b> <span class="muted">${escH(u.id)}${u.role === "admin" ? " · 관리자" : ""}</span></p>
+      ${u.role === "admin" ? `<a class="btn small" href="admin.html" style="width:100%">회원 관리</a>` : ""}
+      <details style="margin:8px 0"><summary class="muted">비밀번호 바꾸기</summary>
+        <form id="pwForm" style="margin-top:6px">
+          <input type="password" id="pwOld" autocomplete="current-password" placeholder="지금 비밀번호">
+          <input type="password" id="pwNew" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)">
+          <input type="password" id="pwNew2" autocomplete="new-password" placeholder="새 비밀번호 확인">
+          <button class="small primary" type="submit">바꾸기</button>
+          <p class="errors" id="pwMsg" style="margin:4px 0 0"></p>
+        </form></details>
+      <button class="small" id="logoutBtn" style="width:100%">로그아웃</button>`;
+    document.body.append(menu);
+    menu.querySelector("#logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem(TOK); localStorage.removeItem(USER); location.reload();
+    });
+    menu.querySelector("#pwForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const m = menu.querySelector("#pwMsg"), val = (id) => menu.querySelector(id).value;
+      if (val("#pwNew") !== val("#pwNew2")) { m.textContent = "새 비밀번호 확인이 맞지 않습니다."; return; }
+      m.textContent = "바꾸는 중…";
+      try {
+        const r = await call({ op: "changePw", old: val("#pwOld"), pw: val("#pwNew") });
+        localStorage.setItem(TOK, r.tok);
+        m.style.color = "#1b6b61"; m.textContent = "비밀번호를 바꿨습니다.";
+        menu.querySelectorAll("#pwForm input").forEach((i) => (i.value = ""));
+      } catch (err) { m.style.color = ""; m.textContent = errText(err); }
+    });
+    setTimeout(() => document.addEventListener("click", function close(ev) {
+      if (!menu.contains(ev.target) && ev.target !== b) { menu.remove(); document.removeEventListener("click", close); }
+    }), 0);
   }
 
   function mount() {
@@ -217,11 +309,15 @@ const Shared = (() => {
     if (brand && !document.getElementById("syncBadge")) {
       const b = document.createElement("span");
       b.id = "syncBadge";
+      b.setAttribute("role", "button");
+      b.addEventListener("click", toggleMenu);
       brand.after(b);   // 연구실 이름 바로 옆
       setStatus(status, lastErr);
     }
-    if (!meta.ready || !pw()) { setStatus("off", "로그인 필요"); showLogin(); return; }
+    if (!meta.ready || !tok()) { setStatus("off", "로그인 필요"); showLogin(); return; }
     cycle();
+    /* 관리자가 역할을 바꿨을 수 있으니 들어올 때 내 정보를 새로 받는다 */
+    call({ op: "me" }).then((r) => { localStorage.setItem(USER, JSON.stringify(r.user)); setStatus(status, lastErr); }).catch(() => {});
     setInterval(() => { if (document.visibilityState === "visible") cycle(); }, POLL_MS);
     addEventListener("focus", cycle);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") cycle(); });
@@ -233,7 +329,9 @@ const Shared = (() => {
 
   return {
     on,
-    get ready() { return !on || (meta.ready && !!pw()); },
+    get ready() { return !on || (meta.ready && !!tok()); },
+    /* 로그인한 사람 {id, name, role} (공유하지 않거나 로그인 전이면 null) */
+    get user() { return on && tok() ? user() : null; },
     /* 페이지가 저장할 때마다 부른다 */
     changed(key) { if (on && SHARED_SPEC[key] && meta.ready) soon(); },
     /* 공유 기록을 처음 받아 온 뒤에 부른다 (공유하지 않으면 바로). 페이지가 기본값을 처음 올릴 때 쓴다 */

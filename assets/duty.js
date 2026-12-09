@@ -17,6 +17,7 @@ const DUTY_DEFAULT = { shots: [], me: "", month: "", sel: "" };
 let S = Store.get(DUTY.store, DUTY_DEFAULT);
 S.month ||= ymd(new Date()).slice(0, 7);
 S.sel ||= ymd(new Date());
+S.me ||= Shared.user?.name || "";   // 처음에는 로그인한 사람 이름으로 채운다
 const UI = { armed: null, busy: {}, box: null, draft: {}, zip: null };
 const PH = {};   // 사진 key → 사진 (화면에 보여줄 때 쓰는 임시 보관)
 

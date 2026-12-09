@@ -3,10 +3,11 @@
  *
  * 기록은 이 스프레드시트의 'data' 시트에, 사진은 Google 드라이브의
  * '외과 연구실 홈페이지 사진' 폴더에 저장됩니다.
+ * 회원은 각자 아이디·비밀번호로 들어오고, 관리자가 수락한 사람만 쓸 수 있습니다.
+ * 회원 정보는 스크립트 속성(프로젝트 설정 → 스크립트 속성)에 'u:아이디' 로 저장됩니다.
  *
- * 설정: 아래 LAB_PASSWORD 의 따옴표 안을 연구실 비밀번호로 바꾼 뒤 저장하고,
- *       배포 → 새 배포 → 웹 앱 (실행: 나, 액세스: 모든 사용자) 으로 배포하세요.
- *       비밀번호를 바꾼 뒤에는 배포 관리 → 수정 → 새 버전으로 다시 배포해야 적용됩니다.
+ * 설정: 아래 LAB_PASSWORD 는 '설정 비밀번호'입니다. 회원이 한 명도 없을 때
+ *       첫 관리자 계정을 만들 때만 씁니다. 바꾼 뒤에는 배포 관리 → 수정 → 새 버전으로 다시 배포하세요.
  */
 const LAB_PASSWORD = "여기에-연구실-비밀번호";
 
@@ -14,6 +15,8 @@ const SHEET = "data";
 const FOLDER_NAME = "외과 연구실 홈페이지 사진";
 const CHUNK = 45000;          // 셀 하나에 50,000자까지 들어가므로 그보다 작게 나눠 담는다
 const PREFIX = "~";           // 시트가 값을 숫자·날짜로 바꾸지 않도록 붙이는 표시
+const TOKEN_DAYS = 60;        // 한 번 로그인하면 이 기간 동안 유지된다
+const ID_RE = /^[a-z0-9_-]{3,20}$/;
 
 function doGet() {
   return ContentService.createTextOutput("외과 연구실 공유 저장소가 작동 중입니다.");
@@ -23,22 +26,165 @@ function doPost(e) {
   let out;
   try {
     const req = JSON.parse(e.postData.contents);
-    if (!LAB_PASSWORD || LAB_PASSWORD === "여기에-연구실-비밀번호") out = { ok: false, error: "setup" };
-    else if (req.pw !== LAB_PASSWORD) out = { ok: false, error: "auth" };
-    else if (req.op === "pull") out = pull_(Number(req.since) || 0);
-    else if (req.op === "push") out = push_(req.items || []);
-    else if (req.op === "putPhoto") out = putPhoto_(req.k, req.data);
-    else if (req.op === "getPhoto") out = getPhoto_(req.k);
-    else if (req.op === "delPhoto") out = delPhoto_(req.k);
-    else if (req.op === "ping") out = { ok: true, rev: currentRev_() };
-    else out = { ok: false, error: "op" };
+    out = route_(req);
   } catch (err) {
     out = { ok: false, error: "server", message: String(err) };
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/* ---------- 기록 ---------- */
+function route_(req) {
+  const op = req.op;
+  // 로그인하지 않고 쓰는 것
+  if (op === "signup") return signup_(req);
+  if (op === "login") return login_(req);
+  // 여기부터는 로그인한 회원만
+  const me = check_(req.tok);
+  if (!me) return { ok: false, error: "auth" };
+  if (op === "me") return { ok: true, user: pub_(me) };
+  if (op === "changePw") return changePw_(me, req);
+  if (op === "pull") return pull_(Number(req.since) || 0);
+  if (op === "push") return push_(req.items || []);
+  if (op === "putPhoto") return putPhoto_(req.k, req.data);
+  if (op === "getPhoto") return getPhoto_(req.k);
+  if (op === "delPhoto") return delPhoto_(req.k);
+  if (op === "ping") return { ok: true, rev: currentRev_(), user: pub_(me) };
+  // 관리자만
+  if (me.role !== "admin") return { ok: false, error: "admin" };
+  if (op === "users") return { ok: true, users: allUsers_().map(pub_) };
+  if (op === "approve") return approve_(req.id);
+  if (op === "remove") return removeUser_(me, req.id);
+  if (op === "setRole") return setRole_(req.id, req.role);
+  if (op === "resetPw") return resetPw_(req.id);
+  return { ok: false, error: "op" };
+}
+
+// ---------- 회원 ----------
+function props_() { return PropertiesService.getScriptProperties(); }
+function getUser_(id) {
+  const raw = props_().getProperty("u:" + id);
+  return raw ? JSON.parse(raw) : null;
+}
+function putUser_(u) { props_().setProperty("u:" + u.id, JSON.stringify(u)); }
+function allUsers_() {
+  const all = props_().getProperties();
+  return Object.keys(all).filter(function (k) { return k.indexOf("u:") === 0; })
+    .map(function (k) { return JSON.parse(all[k]); })
+    .sort(function (a, b) { return String(a.created || "").localeCompare(String(b.created || "")); });
+}
+function pub_(u) { return { id: u.id, name: u.name, role: u.role, status: u.status, created: u.created }; }
+
+// 비밀번호는 그대로 두지 않고 소금(salt)을 섞어 여러 번 해시한 값만 저장한다
+function hash_(salt, pw) {
+  let h = salt + ":" + pw;
+  for (let i = 0; i < 300; i++) {
+    h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + salt, Utilities.Charset.UTF_8));
+  }
+  return h;
+}
+function secret_() {
+  let s = props_().getProperty("SECRET");
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); props_().setProperty("SECRET", s); }
+  return s;
+}
+function sign_(text) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(text, secret_())).replace(/=+$/, "");
+}
+// 로그인 표: 아이디.만료시각.비밀번호버전.서명 (비밀번호를 바꾸거나 회원을 지우면 더 이상 통하지 않는다)
+function token_(u) {
+  const body = u.id + "." + (Date.now() + TOKEN_DAYS * 86400000) + "." + (u.ver || 0);
+  return body + "." + sign_(body);
+}
+function check_(tok) {
+  const p = String(tok || "").split(".");
+  if (p.length !== 4) return null;
+  const body = p[0] + "." + p[1] + "." + p[2];
+  if (sign_(body) !== p[3] || Number(p[1]) < Date.now()) return null;
+  const u = getUser_(p[0]);
+  if (!u || u.status !== "active" || String(u.ver || 0) !== p[2]) return null;
+  return u;
+}
+
+function signup_(req) {
+  const id = String(req.id || "").trim().toLowerCase(), name = String(req.name || "").trim(), pw = String(req.pw || "");
+  if (!ID_RE.test(id)) return { ok: false, error: "id" };
+  if (!name) return { ok: false, error: "name" };
+  if (pw.length < 6) return { ok: false, error: "pw" };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (getUser_(id)) return { ok: false, error: "taken" };
+    const first = allUsers_().length === 0;
+    // 회원이 아무도 없으면 설정 비밀번호를 아는 사람이 첫 관리자가 된다
+    if (first) {
+      if (!LAB_PASSWORD || LAB_PASSWORD === "여기에-연구실-비밀번호") return { ok: false, error: "setup" };
+      if (req.setup !== LAB_PASSWORD) return { ok: false, error: "first" };
+    }
+    const salt = Utilities.getUuid();
+    putUser_({ id: id, name: name, role: first ? "admin" : "member", status: first ? "active" : "pending",
+      salt: salt, hash: hash_(salt, pw), ver: 0, created: new Date().toISOString() });
+    return { ok: true, status: first ? "active" : "pending" };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function login_(req) {
+  const id = String(req.id || "").trim().toLowerCase();
+  const cache = CacheService.getScriptCache(), fk = "fail:" + id;
+  const fails = Number(cache.get(fk)) || 0;
+  if (fails >= 10) return { ok: false, error: "locked" };   // 10번 틀리면 10분 동안 막는다
+  const u = getUser_(id);
+  if (!u || hash_(u.salt, String(req.pw || "")) !== u.hash) {
+    cache.put(fk, String(fails + 1), 600);
+    return { ok: false, error: "auth" };
+  }
+  cache.remove(fk);
+  if (u.status !== "active") return { ok: false, error: "pending" };
+  return { ok: true, tok: token_(u), user: pub_(u) };
+}
+
+function changePw_(me, req) {
+  if (hash_(me.salt, String(req.old || "")) !== me.hash) return { ok: false, error: "old" };
+  const pw = String(req.pw || "");
+  if (pw.length < 6) return { ok: false, error: "pw" };
+  me.salt = Utilities.getUuid(); me.hash = hash_(me.salt, pw); me.ver = (me.ver || 0) + 1;
+  putUser_(me);
+  return { ok: true, tok: token_(me) };
+}
+
+function approve_(id) {
+  const u = getUser_(id);
+  if (!u) return { ok: false, error: "nouser" };
+  u.status = "active"; putUser_(u);
+  return { ok: true };
+}
+function admins_() { return allUsers_().filter(function (u) { return u.role === "admin" && u.status === "active"; }); }
+// 가입 신청 거절도 이것으로 한다
+function removeUser_(me, id) {
+  if (id === me.id) return { ok: false, error: "self" };
+  props_().deleteProperty("u:" + id);
+  return { ok: true };
+}
+function setRole_(id, role) {
+  if (role !== "admin" && role !== "member") return { ok: false, error: "role" };
+  const u = getUser_(id);
+  if (!u) return { ok: false, error: "nouser" };
+  if (u.role === "admin" && role === "member" && admins_().length <= 1) return { ok: false, error: "lastadmin" };
+  u.role = role; putUser_(u);
+  return { ok: true };
+}
+// 임시 비밀번호를 만들어 관리자에게 알려 준다 (본인이 로그인한 뒤 바꾸게 한다)
+function resetPw_(id) {
+  const u = getUser_(id);
+  if (!u) return { ok: false, error: "nouser" };
+  const temp = String(Math.floor(100000 + Math.random() * 900000));
+  u.salt = Utilities.getUuid(); u.hash = hash_(u.salt, temp); u.ver = (u.ver || 0) + 1;
+  putUser_(u);
+  return { ok: true, temp: temp };
+}
+
+// ---------- 기록 ----------
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SHEET);
@@ -53,12 +199,12 @@ function sheet_() {
 function currentRev_() {
   const c = CacheService.getScriptCache().get("REV");
   if (c != null) return Number(c);
-  const r = Number(PropertiesService.getScriptProperties().getProperty("REV")) || 0;
+  const r = Number(props_().getProperty("REV")) || 0;
   CacheService.getScriptCache().put("REV", String(r), 21600);
   return r;
 }
 
-/* since 이후에 바뀐 기록만 돌려준다 (since=0 이면 전부) */
+// since 이후에 바뀐 기록만 돌려준다 (since=0 이면 전부)
 function pull_(since) {
   const rev = currentRev_();
   if (since >= rev) return { ok: true, rev: rev, items: [] };
@@ -74,12 +220,12 @@ function pull_(since) {
   return { ok: true, rev: rev, items: items };
 }
 
-/* 바뀐 기록을 쓴다. 항목마다 rev 를 하나씩 올려서 다른 사람이 받아 갈 수 있게 한다 */
+// 바뀐 기록을 쓴다. 항목마다 rev 를 하나씩 올려서 다른 사람이 받아 갈 수 있게 한다
 function push_(items) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const sh = sheet_(), props = PropertiesService.getScriptProperties();
+    const sh = sheet_(), props = props_();
     let rev = Number(props.getProperty("REV")) || 0;
     const n = sh.getLastRow() - 1;
     const keys = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
@@ -111,9 +257,9 @@ function push_(items) {
   }
 }
 
-/* ---------- 사진 ---------- */
+// ---------- 사진 ----------
 function folder_() {
-  const props = PropertiesService.getScriptProperties();
+  const props = props_();
   const id = props.getProperty("FOLDER_ID");
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
   const f = DriveApp.createFolder(FOLDER_NAME);
