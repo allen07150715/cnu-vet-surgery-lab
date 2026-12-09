@@ -3,10 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d3557">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>충남대학교 수의과대학 외과 연구실</title>
-<link rel="stylesheet" href="assets/style.css?v=261209w">
-<script src="assets/app.js?v=261209w"></script>
-<script src="assets/shared.js?v=261209w"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209x">
+<script src="assets/app.js?v=261209x"></script>
+<script src="assets/shared.js?v=261209x"></script>
 </head>
 <body>
 <main>
@@ -47,9 +54,41 @@
     </a>
   </div>
 
+  <div class="card install-card no-print" id="installCard" hidden>
+    <div class="row-between"><h3 style="margin:0">휴대폰에 앱으로 설치</h3>
+      <button class="primary small" id="installBtn" hidden>앱 설치</button></div>
+    <p class="muted" id="installHow" style="margin:8px 0 0"></p>
+  </div>
+
 </main>
 <script>
+/* 휴대폰 앱 설치 안내: 이미 앱으로 열었으면 숨긴다 */
+let installEvt = null;
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault(); installEvt = e;
+  const b = document.getElementById("installBtn"); if (b) b.hidden = false;
+});
+addEventListener("appinstalled", () => { const c = document.getElementById("installCard"); if (c) c.hidden = true; });
+function showInstall() {
+  const app = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (app) return;
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const how = document.getElementById("installHow");
+  how.innerHTML = ios
+    ? `<b>Safari</b>에서 아래쪽 <b>공유 버튼</b>(네모에 위쪽 화살표)을 누르고 <b>홈 화면에 추가</b>를 고르세요. 앱으로 처음 열면 한 번만 다시 로그인하면 됩니다.`
+    : /Android/.test(ua)
+      ? `<b>앱 설치</b> 버튼을 누르거나, Chrome 오른쪽 위 메뉴(⋮)에서 <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 고르세요.`
+      : `휴대폰으로 이 주소를 열면 홈 화면에 앱처럼 설치할 수 있습니다. 컴퓨터에서는 Chrome·Edge 주소창 오른쪽의 설치 아이콘으로 설치할 수 있습니다.`;
+  document.getElementById("installCard").hidden = false;
+  document.getElementById("installBtn").hidden = !installEvt;
+  document.getElementById("installBtn").onclick = async () => {
+    if (!installEvt) return;
+    installEvt.prompt(); await installEvt.userChoice; installEvt = null;
+    document.getElementById("installBtn").hidden = true;
+  };
+}
 document.addEventListener("DOMContentLoaded", () => {
+  showInstall();
   document.getElementById("labName").textContent = LAB.name;
   const students = rosterStudents();
   const years = [...new Set(students.map((s) => s.year))];

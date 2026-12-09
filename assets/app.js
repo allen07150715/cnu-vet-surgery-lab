@@ -178,3 +178,8 @@ function bar(fraction, warn) {
 }
 
 document.addEventListener("DOMContentLoaded", renderChrome);
+
+/* 휴대폰 앱(홈 화면에 설치)으로 쓸 수 있게 한다 */
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
