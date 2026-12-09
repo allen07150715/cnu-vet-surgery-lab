@@ -82,19 +82,36 @@ function renderForm() {
     <p class="muted" style="margin:8px 0 0;font-size:.82rem">사진을 고르면 바로 저장되고, 올린 시각이 자동으로 적힙니다.</p>`;
 }
 
-/* 산소통마다 마지막으로 바꾼 때 */
+/* 산소통마다 언제 바꿨는지 (최근 교체부터). 각 교체 옆에는 그 통을 다음에 바꿀 때까지 쓴 기간을 적는다 */
+const span = (ms) => {
+  const h = Math.floor(ms / 3600000), d = Math.floor(h / 24);
+  return d ? `${d}일${h % 24 ? ` ${h % 24}시간` : ""}` : h ? `${h}시간` : `${Math.max(1, Math.round(ms / 60000))}분`;
+};
+const TANK_SHOW = 5;
 function renderStatus() {
   const el = document.getElementById("statusCard");
   if (!el) return;
-  const c = LOG.choice, last = c.options.map((_, i) => S.items.filter((x) => x[c.k] === i).sort((a, b) => b.at.localeCompare(a.at))[0]);
+  const c = LOG.choice;
   const newest = S.items.reduce((a, x) => (!a || x.at > a.at ? x : a), null);
-  el.innerHTML = `<h2>지금 상태</h2>
+  const tanks = c.options.map((o, i) => {
+    const h = S.items.filter((x) => x[c.k] === i).sort((a, b) => b.at.localeCompare(a.at));
+    const open = UI.open?.[i], rows = open ? h : h.slice(0, TANK_SHOW);
+    return `<div class="tank ${newest && newest[c.k] === i ? "last" : ""} ${UI.tank === i ? "picked" : ""}">
+      <div class="tank-head"><b>${esc(o)} 산소통</b><span class="dots">${dots(i)}</span></div>
+      ${h.length ? `<p class="tank-now">${when(h[0].at)}<br><span class="muted">${ago(h[0].at)} · ${esc(h[0].who)} · 사용 ${span(Date.now() - new Date(h[0].at))}째</span></p>
+        <ol class="tank-hist">${rows.map((x, j) => j === 0 ? "" : `<li><span>${when(x.at)}</span><span class="muted">${esc(x.who)} · ${span(new Date(h[j - 1].at) - new Date(x.at))} 사용</span></li>`).join("")}</ol>
+        <div class="tank-foot">
+          <span class="muted">교체 ${h.length}회</span>
+          ${h.length > TANK_SHOW ? `<button class="small link" data-act="tankMore" data-i="${i}">${open ? "접기" : "전체 보기"}</button>` : ""}
+          <button class="small" data-act="tankOnly" data-i="${i}">${UI.tank === i ? "모든 통 보기" : "사진 기록 보기"}</button>
+        </div>`
+      : `<p class="muted" style="margin:6px 0 0">기록 없음</p>`}
+    </div>`;
+  }).join("");
+  el.innerHTML = `<h2>산소통별 교체 기록</h2>
     ${newest ? `<p style="margin:0 0 10px">마지막 교체: <b>${esc(c.options[newest[c.k]])} 산소통</b> <span class="dots">${dots(newest[c.k])}</span>
       <span class="muted">· ${when(newest.at)} · ${esc(newest.who)}</span></p>` : `<p class="muted" style="margin:0 0 10px">아직 기록이 없습니다.</p>`}
-    <div class="tank-grid">${c.options.map((o, i) => `<div class="tank ${newest && newest[c.k] === i ? "last" : ""}">
-      <b>${esc(o)}</b>
-      ${last[i] ? `<span>${when(last[i].at)}</span><span class="muted">${ago(last[i].at)} · ${esc(last[i].who)}</span>` : `<span class="muted">기록 없음</span>`}
-    </div>`).join("")}</div>`;
+    <div class="tank-grid">${tanks}</div>`;
 }
 
 async function upload(files) {
@@ -132,6 +149,7 @@ async function upload(files) {
 
 /* ---------- 기록 ---------- */
 function matches(x) {
+  if (LOG.choice && UI.tank != null && x[LOG.choice.k] !== UI.tank) return false;
   const q = UI.q.trim().toLowerCase();
   if (!q) return true;
   return [...LOG.fields.map((f) => x[f.k]), x.who].some((v) => String(v || "").toLowerCase().includes(q));
@@ -170,7 +188,8 @@ function renderList() {
   }
   document.getElementById("listCard").innerHTML = `
     <div class="row-between" style="gap:8px;flex-wrap:wrap">
-      <h2 style="margin:0">기록 <span class="muted">(${all.length}건)</span></h2>
+      <h2 style="margin:0">${LOG.choice && UI.tank != null ? `${esc(LOG.choice.options[UI.tank])} 산소통 ` : ""}기록 <span class="muted">(${all.length}건)</span></h2>
+      ${LOG.choice && UI.tank != null ? `<button class="small" data-act="tankOnly" data-i="${UI.tank}">모든 통 보기</button>` : ""}
       ${LOG.search ? `<input type="search" id="logQ" value="${esc(UI.q)}" placeholder="차번·이름·올린 사람으로 찾기" style="flex:1;max-width:320px">` : ""}
     </div>
     ${list.length ? html : `<p class="muted" style="margin:12px 0 0">${UI.q ? "찾는 기록이 없습니다." : "아직 올린 사진이 없습니다."}</p>`}
@@ -234,6 +253,13 @@ bindActions({
     save();
   },
   more() { UI.shown += PAGE; keepFocus(render); loadPhotos(); },
+  tankMore(d) { UI.open ||= {}; UI.open[d.i] = !UI.open[d.i]; keepFocus(render); },
+  tankOnly(d) {
+    const i = Number(d.i);
+    UI.tank = UI.tank === i ? null : i; UI.shown = PAGE;
+    keepFocus(render); loadPhotos();
+    if (UI.tank != null) document.getElementById("listCard").scrollIntoView({ behavior: "smooth" });
+  },
   zoom(d) { UI.box = d.k; renderBox(); },
   closeBox() { UI.box = null; renderBox(); },
 });
