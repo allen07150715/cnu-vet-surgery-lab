@@ -131,6 +131,15 @@ const canNote = (n) => !Shared.on || meUser()?.role === "admin" || (!!n.whoId &&
 const when = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const linkify = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 function renderNotice() {
+  /* 예전 페이지(공지 칸이 없는 HTML)가 캐시에 남아 있어도 달력 위에 공지 칸을 만들어 그린다 */
+  let card = document.getElementById("noticeCard");
+  if (!card) {
+    const cal = document.getElementById("calCard");
+    if (!cal) return;
+    card = document.createElement("div");
+    card.className = "card notice-card"; card.id = "noticeCard";
+    cal.before(card);
+  }
   const list = [...S.notices].sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || String(b.at).localeCompare(String(a.at)));
   const shown = UI.noteMore ? list : list.slice(0, NOTE_SHOW);
   document.getElementById("noticeCard").innerHTML = `
@@ -167,7 +176,10 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => { if (e.target.id === "notePin") UI.notePin = e.target.checked; });
 
-function render() { renderNotice(); renderCal(); renderDay(); renderBox(); }
+function render() {
+  /* 한 부분에서 문제가 생겨도 나머지(달력·사진)는 그린다 */
+  [renderNotice, renderCal, renderDay, renderBox].forEach((f) => { try { f(); } catch (e) { console.error(e); } });
+}
 
 /* 고른 날짜의 사진을 불러온다 (이 기기에 없으면 공유 저장소에서) */
 async function loadPhotos() {
