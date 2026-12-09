@@ -13,6 +13,8 @@ const SHARED_SPEC = {
   checkout: { lists: ["entries"], docs: [] },
   dang: { lists: ["shots"], docs: [] },
   todang: { lists: ["shots"], docs: [] },
+  ward: { lists: ["items"], docs: [] },
+  oxygen: { lists: ["items"], docs: [] },
 };
 
 const Shared = (() => {

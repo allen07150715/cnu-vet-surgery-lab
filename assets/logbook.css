@@ -1,0 +1,34 @@
+/* 사진 기록부 (입원환자 물품, 산소 교체). 올리기 칸·크게 보기는 duty.css 를 함께 쓴다 */
+.log-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.log-fields .field { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); margin: 0; }
+.log-fields input { width: 100%; font-size: 1rem; }
+.recent { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.field-label { font-size: .85rem; color: var(--muted); margin: 4px 0 6px; }
+.choice { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.choice-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 4px; font-size: 1rem; font-weight: 600; }
+.choice-btn .dot { font-size: 1.5rem; line-height: 1; color: #9aa6b2; }
+.choice-btn.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.choice-btn.on .dot { color: #fff; }
+.dots { letter-spacing: .12em; font-size: 1.05rem; }
+.tank-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tank { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; font-size: .85rem; background: #fafbfc; }
+.tank b { font-size: 1rem; }
+.tank.last { border-color: var(--teal); background: var(--teal-soft); }
+@media (max-width: 600px) { .tank-grid { grid-template-columns: 1fr 1fr; } }
+.log-day { font-size: .92rem; color: var(--muted); margin: 18px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.log-item { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef1f4; }
+.log-item.flash { background: var(--teal-soft); border-radius: 8px; padding: 10px; }
+.log-photos { display: flex; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; max-width: 50%; }
+.thumb { width: 96px; height: 96px; border-radius: 6px; overflow: hidden; background: #eceff3; display: flex; align-items: center; justify-content: center; font-size: .72rem; color: var(--muted); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
+.log-body { flex: 1; min-width: 0; }
+.log-title { margin: 0; font-size: 1rem; }
+.log-time { color: var(--text); }
+.log-body .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.log-body .spacer { flex: 1; }
+.small-link { font-size: .85rem; }
+@media (max-width: 600px) {
+  .log-item { flex-direction: column; }
+  .log-photos { max-width: none; }
+  .thumb { width: 30vw; height: 30vw; max-width: 120px; max-height: 120px; }
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>입원환자 물품</title>
+<link rel="stylesheet" href="assets/style.css?v=261209j">
+<link rel="stylesheet" href="assets/duty.css?v=261209j">
+<link rel="stylesheet" href="assets/logbook.css?v=261209j">
+<script src="assets/app.js?v=261209j"></script>
+<script src="assets/photos.js?v=261209j"></script>
+<script src="assets/shared.js?v=261209j"></script>
+</head>
+<body>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>입원환자 물품</h1>
+      <p>입원 환자의 물품 사진을 차번·이름과 함께 올립니다. 올린 시각은 자동으로 적힙니다.</p>
+    </div>
+  </div>
+  <div class="card" id="formCard"></div>
+  <div class="card" id="listCard"></div>
+  <div id="lightbox"></div>
+</main>
+<script>
+const LOG = {
+  store: "ward", name: "입원환자 물품",
+  fields: [{ k: "chart", label: "차번", ph: "예: 12345" }, { k: "pet", label: "환자 이름", ph: "예: 초코" }],
+  multi: true, recent: true, search: true,
+};
+</script>
+<script src="assets/logbook.js?v=261209j"></script>
+</body>
+</html>

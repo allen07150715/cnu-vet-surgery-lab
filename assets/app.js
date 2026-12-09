@@ -49,6 +49,8 @@ const NAV = [
   ["index.html", "홈"],
   ["gaedang.html", "개당"],
   ["todang.html", "토당"],
+  ["ward.html", "입원 물품"],
+  ["oxygen.html", "산소 교체"],
   ["graduation.html", "졸업요건"],
   ["preop.html", "수술 전 체크리스트"],
   ["checkout.html", "실습 물품 반출"],
