@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261209p">
-<script src="assets/app.js?v=261209p"></script>
-<script src="assets/preop-defaults.js?v=261209p"></script>
-<script src="assets/shared.js?v=261209p"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209q">
+<script src="assets/app.js?v=261209q"></script>
+<script src="assets/preop-defaults.js?v=261209q"></script>
+<script src="assets/shared.js?v=261209q"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -87,6 +87,10 @@
     border-radius: 50%; background: #e8b98d; border: 1.5px solid #a8774a; font-style: normal; font-size: max(8px, 1.3cqw);
     display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .piece.patient .head b { font-weight: 600; transform: rotate(var(--lr)); }
+  .piece.ctable { background: none; border: 0; border-radius: 0; }
+  .piece.ctable svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .piece.ctable path { fill: #e4e9ef; stroke: #6b7c8f; stroke-width: 1.5px; stroke-linejoin: round; }
+  .piece.ctable span { position: relative; top: -17%; }
   .piece.sel { z-index: 6; outline: 3px solid var(--teal); outline-offset: 2px; }
   .piece.dragging { cursor: grabbing; opacity: .85; }
   .room-tools { margin-top: 8px; min-height: 34px; }
@@ -144,10 +148,10 @@ const ROOM_KINDS = [
   { k: "anesth", label: "마취기", w: 10, h: 10, x: 18, y: 50, cls: "dev" },
   { k: "table", label: "테이블", w: 16, h: 9, x: 78, y: 76 },
   { k: "mayo", label: "마요 테이블", w: 11, h: 7, x: 64, y: 68 },
-  { k: "ctable", label: "C-Table", w: 14, h: 9, x: 78, y: 50 },
-  { k: "arthro", label: "관절경 타워", w: 9, h: 9, x: 80, y: 24, cls: "dev" },
+  { k: "ctable", label: "C-Table", w: 22, h: 7, x: 78, y: 50, cls: "ctable" },   // 테이블보다 가로로 넓고 세로로 좁은, 활처럼 휜 테이블
+  { k: "arthro", label: "관절경 타워", w: 11, h: 9, x: 80, y: 24, cls: "dev" },
   { k: "micro", label: "현미경", w: 10, h: 10, x: 64, y: 30, cls: "dev round" },
-  { k: "navi", label: "브레인 네비게이터", w: 11, h: 9, x: 32, y: 22, cls: "dev" },
+  { k: "navi", label: "브레인 네비게이터", w: 9, h: 9, x: 32, y: 22, cls: "dev" },
   { k: "surgeon", label: "집도의", w: 7, h: 7, x: 50, y: 66, cls: "person" },
   { k: "assist", label: "보조의", w: 7, h: 7, x: 50, y: 34, cls: "person" },
   { k: "anesthetist", label: "마취자", w: 7, h: 7, x: 18, y: 34, cls: "person" },
@@ -374,11 +378,14 @@ function renderInstruments(l) {
 }
 
 /* ---------- 수술방 세팅 ---------- */
+/* C-Table: 가운데가 뒤로 휘고 양 끝이 앞으로 나온 활 모양 (안쪽 오목한 쪽에 사람이 선다) */
+const CTABLE_SVG = `<svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M2 46 Q50 -38 98 46 L82 49 Q50 11 18 49 Z" vector-effect="non-scaling-stroke"/></svg>`;
 function pieceHTML(it) {
   const kd = kindOf(it), s = it.s || 1, r = ((it.r || 0) % 360 + 360) % 360;
   const lr = r > 90 && r <= 270 ? 180 : 0;   // 글자가 거꾸로 서지 않게
   return `<div class="piece ${kd.cls || ""} ${UI.roomSel === it.id ? "sel" : ""}" data-piece="${it.id}" title="${esc(pieceName(it))}"
-    style="left:${it.x}%;top:${it.y}%;--w:${kd.w * s};--h:${kd.h * s};--r:${r}deg;--lr:${lr}deg">${kd.k === "patient" ? `<i class="head"><b>머리</b></i>` : ""}<span>${esc(pieceName(it))}</span></div>`;
+    style="left:${it.x}%;top:${it.y}%;--w:${kd.w * s};--h:${kd.h * s};--r:${r}deg;--lr:${lr}deg">${kd.k === "patient" ? `<i class="head"><b>머리</b></i>` : ""}${kd.k === "ctable" ? CTABLE_SVG : ""}<span>${esc(pieceName(it))}</span></div>`;
 }
 
 function renderRoom(l) {
