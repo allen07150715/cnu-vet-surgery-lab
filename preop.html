@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261209v">
-<script src="assets/app.js?v=261209v"></script>
-<script src="assets/preop-defaults.js?v=261209v"></script>
-<script src="assets/shared.js?v=261209v"></script>
+<link rel="stylesheet" href="assets/style.css?v=261209w">
+<script src="assets/app.js?v=261209w"></script>
+<script src="assets/preop-defaults.js?v=261209w"></script>
+<script src="assets/shared.js?v=261209w"></script>
 <style>
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
@@ -261,7 +261,6 @@ function instCount(l) {
 function progress(l) {
   let total = 0, done = 0;
   const add = (ok) => { total++; if (ok) done++; };
-  add(l.clip.done);
   if (l.room.items.length) add(l.room.done);
   if (l.graft.type !== "없음") add(l.graft.ready);
   if (l.graft.type === "자가 해면골") add(l.graft.harvestClip);
@@ -530,8 +529,7 @@ function renderForm() {
   ${renderRoom(l)}
 
   <div class="card">
-    <div class="row-between"><h3>털 깎을 부위</h3>
-      <label class="toolbar"><input type="checkbox" ${l.clip.done ? "checked" : ""} data-bind="${b}.clip.done"> <b>털 깎기 완료</b></label></div>
+    <h3>털 깎을 부위</h3>
     ${chips(CLIP_REGIONS, l.clip.regions, "clip")}
     <p class="print-only">선택한 부위: ${l.clip.regions.map(esc).join(", ") || "없음"}</p>
     <label class="field" style="margin-top:10px">범위 메모<input type="text" value="${esc(l.clip.note)}" placeholder="예: 좌 후지 발끝까지 전체 (hanging limb)" data-bind="${b}.clip.note"></label>
