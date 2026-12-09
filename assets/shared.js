@@ -185,8 +185,6 @@ const Shared = (() => {
     auth: "아이디 또는 비밀번호가 맞지 않습니다.",
     pending: "아직 관리자가 가입을 수락하지 않았습니다. 수락되면 로그인할 수 있습니다.",
     locked: "비밀번호를 여러 번 틀려 잠시 막혔습니다. 10분 뒤에 다시 해 주세요.",
-    setup: "공유 저장소의 설정 비밀번호가 아직 정해지지 않았습니다. 관리자에게 알려 주세요.",
-    first: "첫 관리자 계정입니다. 설정 비밀번호를 넣어 주세요.",
     id: "아이디는 영어 소문자·숫자·_·- 로 3~20자입니다.",
     name: "이름을 적어 주세요.",
     pw: "비밀번호는 6자 이상입니다.",
@@ -218,8 +216,7 @@ const Shared = (() => {
           <datalist id="syncNames">${names.map((n) => `<option value="${escH(n)}">`).join("")}</datalist>
           <input type="text" id="syncId" autocomplete="username" autocapitalize="off" placeholder="아이디 (영어 소문자·숫자 3~20자)" required>
           <input type="password" id="syncPw" autocomplete="new-password" placeholder="비밀번호 (6자 이상)" required>
-          <input type="password" id="syncPw2" autocomplete="new-password" placeholder="비밀번호 확인" required>
-          <input type="password" id="syncSetup" placeholder="설정 비밀번호 (첫 관리자만)" style="display:none">`}
+          <input type="password" id="syncPw2" autocomplete="new-password" placeholder="비밀번호 확인" required>`}
         <p class="errors" id="syncLoginMsg">${escH(msg)}</p>
         <button class="primary" type="submit">${mode === "login" ? "로그인" : "가입 신청"}</button>
       </form>`;
@@ -236,8 +233,7 @@ const Shared = (() => {
       btn.disabled = true; m.textContent = "확인하는 중…";
       try {
         if (mode === "signup") {
-          const setup = box.querySelector("#syncSetup");
-          const r = await call({ op: "signup", id, pw, name: v("#syncName").trim(), setup: setup.value });
+          const r = await call({ op: "signup", id, pw, name: v("#syncName").trim() });
           if (r.status === "pending") {
             box.querySelector("form").innerHTML = `<h2>가입 신청을 보냈습니다</h2>
               <p>관리자가 수락하면 <b>${escH(id)}</b> 아이디로 로그인할 수 있습니다.</p>
@@ -253,7 +249,6 @@ const Shared = (() => {
         location.reload();
       } catch (err) {
         btn.disabled = false;
-        if (err.code === "first") { const f = box.querySelector("#syncSetup"); f.style.display = ""; f.focus(); }
         m.textContent = errText(err);
       }
     });

@@ -6,10 +6,9 @@
  * 회원은 각자 아이디·비밀번호로 들어오고, 관리자가 수락한 사람만 쓸 수 있습니다.
  * 회원 정보는 스크립트 속성(프로젝트 설정 → 스크립트 속성)에 'u:아이디' 로 저장됩니다.
  *
- * 설정: 아래 LAB_PASSWORD 는 '설정 비밀번호'입니다. 회원이 한 명도 없을 때
- *       첫 관리자 계정을 만들 때만 씁니다. 바꾼 뒤에는 배포 관리 → 수정 → 새 버전으로 다시 배포하세요.
+ * 맨 처음 가입한 사람이 관리자가 되고, 그 뒤 가입은 관리자가 수락해야 합니다.
+ * 코드를 바꾼 뒤에는 배포 관리 → 수정 → 새 버전으로 다시 배포하세요.
  */
-const LAB_PASSWORD = "여기에-연구실-비밀번호";
 
 const SHEET = "data";
 const FOLDER_NAME = "외과 연구실 홈페이지 사진";
@@ -115,11 +114,7 @@ function signup_(req) {
   try {
     if (getUser_(id)) return { ok: false, error: "taken" };
     const first = allUsers_().length === 0;
-    // 회원이 아무도 없으면 설정 비밀번호를 아는 사람이 첫 관리자가 된다
-    if (first) {
-      if (!LAB_PASSWORD || LAB_PASSWORD === "여기에-연구실-비밀번호") return { ok: false, error: "setup" };
-      if (req.setup !== LAB_PASSWORD) return { ok: false, error: "first" };
-    }
+    // 회원이 아무도 없으면 처음 가입한 사람이 바로 관리자가 된다
     const salt = Utilities.getUuid();
     putUser_({ id: id, name: name, role: first ? "admin" : "member", status: first ? "active" : "pending",
       salt: salt, hash: hash_(salt, pw), ver: 0, created: new Date().toISOString() });
