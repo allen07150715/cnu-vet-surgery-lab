@@ -177,3 +177,4 @@ fieldset.plain[disabled] button.link, fieldset.plain[disabled] button.small:not(
   padding: 10px 16px; border-radius: 8px; font-size: .9rem; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); max-width: 90vw; }
 [hidden] { display: none !important; }
 .install-card { margin-top: 20px; border-left: 4px solid var(--teal); }
+.alert-card { border-left: 4px solid var(--amber); background: var(--amber-soft); }

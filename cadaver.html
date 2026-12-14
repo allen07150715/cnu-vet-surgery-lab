@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261210b">
-<script src="assets/app.js?v=261210b"></script>
-<script src="assets/cadaver-common.js?v=261210b"></script>
-<script src="assets/photos.js?v=261210b"></script>
-<script src="assets/shared.js?v=261210b"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214a">
+<script src="assets/app.js?v=261214a"></script>
+<script src="assets/cadaver-common.js?v=261214a"></script>
+<script src="assets/photos.js?v=261214a"></script>
+<script src="assets/shared.js?v=261214a"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -88,6 +88,11 @@
   .report-doc ol { margin: 0; padding-left: 20px; }
   .report-doc .ph { height: 220px; text-align: center; vertical-align: middle; color: #9aa5b1; }
   .report-doc .ph img { max-width: 100%; max-height: 260px; }
+  .review-card { border-left: 4px solid var(--teal); max-width: 860px; margin: 0 auto 14px; box-sizing: border-box; }
+  .ans-row { border-top: 1px solid var(--line); padding: 10px 0; }
+  .ans-q { margin-bottom: 6px; line-height: 1.5; }
+  .ans-row textarea { width: 100%; box-sizing: border-box; min-height: 70px; }
+  .report-doc .doc-sign { text-align: right; color: #6b7785; font-size: .85rem; margin: 6px 0 0; }
   .report-doc .box { border: 1px solid #d5dce3; padding: 10px 12px; min-height: 40px; font-size: .9rem; }
 
   @media print {
@@ -123,6 +128,9 @@ const save = () => { Store.set("cadaver", S); keepFocus(render); };
 const cur = () => S.reports.find((r) => r.id === S.selected);
 const step = () => ({ id: uid(), text: "" });
 const qa = () => ({ id: uid(), q: "", a: "" });
+const ME = () => Shared.user;
+const PROF = () => !Shared.on || isProf(ME());   // 공유 저장소 없이 쓰면 누구나 답변 칸을 쓸 수 있다
+const locked = (r) => reviewState(r) !== "draft";   // 제출한 뒤에는 학생 화면에서 고칠 수 없다
 
 function newReport(trainee = "") {
   const m = rosterStudents().find((s) => s.name === trainee);
@@ -142,6 +150,17 @@ S.reports = S.reports.map((r) => {
 });
 
 
+/* 두 번 눌러야 하는 버튼 (실수 방지) */
+let armedKey = null, armT = null;
+function armed(key) {
+  if (armedKey === key) { armedKey = null; return true; }
+  armedKey = key; clearTimeout(armT);
+  armT = setTimeout(() => { armedKey = null; keepFocus(render); }, 4000);
+  keepFocus(render);
+  return false;
+}
+const ask = (key, normal, sure) => (armedKey === key ? sure : normal);
+
 /* ---------- 그리기 ---------- */
 /* 이 보고서를 시작한 실습용 반출 기록 → 그 기록으로 돌아가는 주소 */
 function backHref(r) {
@@ -156,7 +175,9 @@ function renderHero() {
     <h1>카데바 실습 보고서</h1>
     <p>${r ? "Canine Cadaver Training Report · 작성한 뒤 미리보기로 확인하고 파일로 저장하거나 인쇄하세요."
       : "보고서는 실습용 반출 기록에서 '보고서 쓰기'를 눌러 시작합니다. 실습자·날짜·카데바 번호·술기·기구 사진이 미리 채워집니다."}</p>
-    ${r ? `<div class="hero-row">
+    ${r && locked(r) ? `<div class="hero-row"><span class="badge ${REVIEW_CLS[reviewState(r)]}" style="font-size:.95rem;padding:5px 12px">${REVIEW_LABEL[reviewState(r)]}</span>
+      <span class="hero-count">${reviewState(r) === "reviewed" ? `${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} 피드백` : `${fmtTs(r.submittedAt)} 제출`}</span></div>`
+    : r ? `<div class="hero-row">
       <div class="seg"><button class="${S.mode === "edit" ? "on" : ""}" data-act="mode" data-m="edit">작성</button><button class="${S.mode === "preview" ? "on" : ""}" data-act="mode" data-m="preview">미리보기</button></div>
       <div class="hero-bar"><span style="width:${(n / SECTIONS.length) * 100}%"></span></div>
       <span class="hero-count">${n} / ${SECTIONS.length} 완료</span>
@@ -165,29 +186,35 @@ function renderHero() {
 
 function renderList() {
   const names = [...new Set(S.reports.map((r) => r.trainee).filter(Boolean))].sort();
-  const shown = S.reports.filter((r) => !S.who || r.trainee === S.who).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const waiting = S.reports.filter((r) => reviewState(r) === "submitted").length;
+  const shown = S.reports.filter((r) => (!S.who || r.trainee === S.who) && (!S.rs || reviewState(r) === S.rs))
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   document.getElementById("listCard").innerHTML = `
     <div class="row-between" style="margin-bottom:8px">
-      <h3 style="margin:0">보고서 목록 <span class="muted">(${S.reports.length}건)</span></h3>
+      <h3 style="margin:0">보고서 목록 <span class="muted">(${S.reports.length}건)</span>
+        ${waiting ? ` <span class="badge warn">답변 대기 ${waiting}건</span>` : ""}</h3>
       <div class="toolbar">
         <select id="who"><option value="">전체 작성자</option>${names.map((n) => `<option ${n === S.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
         <a class="btn small" href="cadaver-summary.html">술기별 현황 →</a>
       </div>
     </div>
+    <div class="chips" style="margin-bottom:8px">${[["", "전체"], ["draft", "작성 중"], ["submitted", "답변 대기"], ["reviewed", "피드백 완료"]].map(([k, t]) =>
+      `<span class="chip ${(S.rs || "") === k ? "on" : ""}" data-act="rsFilter" data-v="${k}">${t}${k ? ` ${S.reports.filter((r) => reviewState(r) === k).length}` : ""}</span>`).join("")}</div>
     ${shown.length ? `<table>
       <tr><th>실습일</th><th>작성자</th><th>술기</th><th>카데바 번호</th><th style="width:150px">작성 상태</th><th></th></tr>
       ${shown.map((r) => { const n = doneCount(r); return `
         <tr class="clickable ${r.id === S.selected ? "selected" : ""}" data-act="open" data-id="${r.id}">
           <td>${esc(r.date)}</td><td>${esc(r.trainee) || "-"}</td><td>${esc(procText(r.procedure)) || "-"}</td><td>${esc(r.cadaverNo) || "-"}</td>
-          <td>${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span></td>
-          <td><button class="link" data-act="del" data-id="${r.id}" title="삭제">✕</button></td></tr>`; }).join("")}
+          <td>${reviewState(r) === "draft" ? `${bar(n / SECTIONS.length, n < SECTIONS.length)}<span class="muted">${n} / ${SECTIONS.length}</span>`
+            : `<span class="badge ${REVIEW_CLS[reviewState(r)]}">${REVIEW_LABEL[reviewState(r)]}</span>`}</td>
+          <td>${locked(r) && !PROF() ? "" : `<button class="link" data-act="del" data-id="${r.id}" title="삭제">✕</button>`}</td></tr>`; }).join("")}
     </table>` : `<p class="muted">보고서가 없습니다. 실습용 반출 기록에서 '보고서 쓰기'를 누르면 여기에 생깁니다.</p>`}
     <p class="muted" style="margin:8px 0 0">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다. 술기별 횟수와 사람별 기록은 <a href="cadaver-summary.html">실습 현황</a>에서 봅니다.</p>`;
 }
 
 function renderNav() {
   const r = cur();
-  document.getElementById("secNav").innerHTML = r && S.mode === "edit" ? SECTIONS.map((t, i) => {
+  document.getElementById("secNav").innerHTML = r && S.mode === "edit" && !locked(r) ? SECTIONS.map((t, i) => {
     const st = sectionState(r, i);
     return `<a href="#sec${i + 1}" class="${st === "done" ? "done" : ""}"><span class="dot">${st === "done" ? "✓" : ""}</span>${i + 1}. ${t}</a>`;
   }).join("") : "";
@@ -214,7 +241,7 @@ function photoBox(slot, label) {
 function renderEditor() {
   const box = document.getElementById("editor");
   const r = cur();
-  if (!r || S.mode !== "edit") { box.innerHTML = ""; return; }
+  if (!r || S.mode !== "edit" || locked(r)) { box.innerHTML = ""; return; }
   const b = `reports.${r.id}`;
   box.innerHTML = `
   <section class="card sec" id="sec1">${secHead(r, 0)}
@@ -251,36 +278,26 @@ function renderEditor() {
   </section>
 
   <section class="card sec" id="sec4">${secHead(r, 3)}
-    <div class="grid-2">
-      <label class="field">잘된 점<textarea style="min-height:120px" data-bind="${b}.good">${esc(r.good)}</textarea></label>
-      <label class="field">어려웠던 점 / 다음에 개선할 점<textarea style="min-height:120px" data-bind="${b}.improve">${esc(r.improve)}</textarea></label>
-    </div>
-  </section>
-
-  <section class="card sec" id="sec5">${secHead(r, 4)}
-    <table class="qa"><tr><th style="width:40px">No.</th><th>질문</th><th>답변</th><th style="width:40px"></th></tr>
-      ${r.qa.map((x, i) => `<tr><td><b>${i + 1}</b></td>
-        <td><textarea data-bind="${b}.qa.${x.id}.q" placeholder="질문">${esc(x.q)}</textarea></td>
-        <td><textarea data-bind="${b}.qa.${x.id}.a" placeholder="답변">${esc(x.a)}</textarea></td>
-        <td><button class="small" data-act="qaDel" data-id="${x.id}" title="삭제">✕</button></td></tr>`).join("")}
-    </table>
-    <button class="small" data-act="qaAdd" style="margin-top:8px">+ 질문 추가</button>
-  </section>
-
-  <section class="card sec" id="sec6">${secHead(r, 5)}
-    <textarea style="min-height:110px" data-bind="${b}.feedback" placeholder="지도교수 / 선배 피드백">${esc(r.feedback)}</textarea>
-  </section>
-
-  <section class="card sec" id="sec7">${secHead(r, 6)}
     <div class="photos">${photoBox("out", "반출 기구")}${photoBox("in", "반납 기구")}
       <div><span class="field-label">반출일시</span><div class="dt-row"><input type="datetime-local" value="${esc(r.outAt)}" data-bind="${b}.outAt"><button data-act="now" data-f="outAt">지금</button></div></div>
       <div><span class="field-label">반납일시</span><div class="dt-row"><input type="datetime-local" value="${esc(r.inAt)}" data-bind="${b}.inAt"><button data-act="now" data-f="inAt">지금</button></div></div>
     </div>
   </section>
 
+  <section class="card sec" id="sec5">${secHead(r, 4)}
+    <p class="muted" style="margin:0 0 8px">실습하면서 궁금했던 점을 적어 제출하면 교수님이 답변해 주십니다.</p>
+    <table class="qa"><tr><th style="width:40px">No.</th><th>질문</th><th style="width:40px"></th></tr>
+      ${r.qa.map((x, i) => `<tr><td><b>${i + 1}</b></td>
+        <td><textarea data-bind="${b}.qa.${x.id}.q" placeholder="질문">${esc(x.q)}</textarea></td>
+        <td><button class="small" data-act="qaDel" data-id="${x.id}" title="삭제">✕</button></td></tr>`).join("")}
+    </table>
+    <button class="small" data-act="qaAdd" style="margin-top:8px">+ 질문 추가</button>
+  </section>
+
   <div class="bottom-bar no-print">
     <span class="muted">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다.</span>
-    <div class="toolbar"><a class="btn" href="${backHref(r)}">← 반출 기록으로</a><button class="primary" data-act="mode" data-m="preview">미리보기 →</button></div>
+    <div class="toolbar"><a class="btn" href="${backHref(r)}">← 반출 기록으로</a><button data-act="mode" data-m="preview">미리보기</button>
+      <button class="primary" data-act="submit">${ask(`submit:${r.id}`, "제출하기", `${SECTIONS.length - doneCount(r)}개 칸이 아직 비었습니다. 한 번 더 누르면 제출`)}</button></div>
   </div>`;
 }
 
@@ -289,8 +306,11 @@ const v = (s) => (s && String(s).trim() ? esc(s).replace(/\n/g, "<br>") : `<span
 const fmtDate = (d) => (d ? d.replace(/-/g, ". ") + "." : "");
 const fmtDT = (d) => (d ? d.replace("T", " ") : "");
 const img = (src) => (src ? `<img src="${src}">` : "사진 없음");
+const fmtTs = (iso) => { if (!iso) return ""; const d = new Date(iso); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 function reportHTML(r, ph) {
+  /* 답변·피드백: 교수님 화면에서는 늘, 학생 화면에서는 피드백 완료 뒤에 보인다 */
+  const showAns = reviewState(r) === "reviewed" || PROF();
   const steps = r.steps.filter((s) => s.text.trim());
   const qas = r.qa.filter((x) => x.q.trim() || x.a.trim());
   return `<div class="report-doc">
@@ -312,24 +332,22 @@ function reportHTML(r, ph) {
       <tr><td class="ph">${img(ph.post1)}</td><td class="ph">${img(ph.post2)}</td></tr>
       <tr><td>사진 1 설명: ${v(r.notes.post1)}</td><td>사진 2 설명: ${v(r.notes.post2)}</td></tr>
     </table>
-    <h2>4. 느낀점</h2>
-    <table class="grid">
-      <tr><th>잘된 점</th><th>어려웠던 점 / 다음에 개선할 점</th></tr>
-      <tr><td>${v(r.good)}</td><td>${v(r.improve)}</td></tr>
-    </table>
-    <h2>5. 궁금한 점</h2>
-    <table class="grid">
-      <tr><th style="width:50px">No.</th><th>질문</th><th>답변</th></tr>
-      ${(qas.length ? qas : [{ q: "", a: "" }]).map((x, i) => `<tr><td>${i + 1}</td><td>${v(x.q)}</td><td>${v(x.a)}</td></tr>`).join("")}
-    </table>
-    <h2>6. 피드백</h2>
-    <div class="box">${v(r.feedback)}</div>
-    <h2>7. 반출 / 반납 기구 사진</h2>
+    <h2>4. 반출 / 반납 기구 사진</h2>
     <table class="grid">
       <tr><th>반출 기구</th><th>반납 기구</th></tr>
       <tr><td class="ph">${img(ph.out)}</td><td class="ph">${img(ph.in)}</td></tr>
       <tr><td>반출일시: ${v(fmtDT(r.outAt))}</td><td>반납일시: ${v(fmtDT(r.inAt))}</td></tr>
     </table>
+    <h2>5. 궁금한 점</h2>
+    <table class="grid">
+      <tr><th style="width:50px">No.</th><th>질문</th><th>교수님 답변</th></tr>
+      ${(qas.length ? qas : [{ q: "", a: "" }]).map((x, i) => `<tr><td>${i + 1}</td><td>${v(x.q)}</td><td>${showAns ? v(x.a) : `<span class="empty">답변 대기</span>`}</td></tr>`).join("")}
+    </table>
+    ${showAns || (r.feedback || "").trim() ? `<h2>교수님 피드백</h2>
+    <div class="box">${showAns ? v(r.feedback) : `<span class="empty">피드백 대기</span>`}</div>
+    ${r.reviewedAt ? `<p class="doc-sign">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)}</p>` : ""}` : ""}
+    ${(r.good || "").trim() || (r.improve || "").trim() ? `<h2>느낀점 (예전 양식)</h2>
+    <table class="grid"><tr><th>잘된 점</th><th>어려웠던 점 / 다음에 개선할 점</th></tr><tr><td>${v(r.good)}</td><td>${v(r.improve)}</td></tr></table>` : ""}
   </div>`;
 }
 
@@ -342,10 +360,9 @@ function reportText(r) {
     "2. 수술 방법", `체위 및 접근법: ${t(r.approach)}`, "수술 과정:",
     ...r.steps.filter((s) => s.text.trim()).map((s, i) => `  ${i + 1}. ${s.text.trim()}`), "",
     "3. 수술 후 사진", `사진 1 설명: ${t(r.notes.post1)}`, `사진 2 설명: ${t(r.notes.post2)}`, "",
-    "4. 느낀점", `잘된 점: ${t(r.good)}`, `어려웠던 점 / 다음에 개선할 점: ${t(r.improve)}`, "",
-    "5. 궁금한 점", ...r.qa.filter((x) => x.q.trim()).map((x, i) => `  Q${i + 1}. ${x.q.trim()}\n  A${i + 1}. ${t(x.a)}`), "",
-    "6. 피드백", t(r.feedback), "",
-    "7. 반출 / 반납", `반출일시: ${t(fmtDT(r.outAt))}`, `반납일시: ${t(fmtDT(r.inAt))}`,
+    "4. 반출 / 반납", `반출일시: ${t(fmtDT(r.outAt))}`, `반납일시: ${t(fmtDT(r.inAt))}`, "",
+    "5. 궁금한 점", ...r.qa.filter((x) => x.q.trim()).map((x, i) => `  Q${i + 1}. ${x.q.trim()}\n  A${i + 1}. ${reviewState(r) === "reviewed" || PROF() ? t(x.a) : "(답변 대기)"}`), "",
+    "교수님 피드백", reviewState(r) === "reviewed" || PROF() ? t(r.feedback) : "(피드백 대기)",
   ];
   return lines.join("\n");
 }
@@ -353,13 +370,50 @@ function reportText(r) {
 function renderPreview() {
   const box = document.getElementById("preview");
   const r = cur();
-  if (!r || S.mode !== "preview") { box.innerHTML = ""; return; }
-  box.innerHTML = `<div class="preview-toolbar">
-      <button data-act="mode" data-m="edit">← 계속 작성</button>
+  if (!r || (S.mode !== "preview" && !locked(r))) { box.innerHTML = ""; return; }
+  const rs = reviewState(r);
+  box.innerHTML = `${locked(r) ? reviewPanel(r) : ""}<div class="preview-toolbar">
+      ${locked(r) ? "" : `<button data-act="mode" data-m="edit">← 계속 작성</button>`}
       <button data-act="copyText">텍스트 복사</button>
       <button data-act="print">인쇄 / PDF</button>
       <button class="primary" data-act="saveFile">보고서 파일 저장 (.html)</button>
     </div>${reportHTML(r, photos)}`;
+}
+
+/* 학생이 피드백을 열어 본 보고서 (홈의 '피드백 도착' 알림에서 뺀다, 이 기기에만 기억) */
+function markSeen(r) {
+  const seen = JSON.parse(localStorage.getItem("cadaver:seen") || "[]");
+  if (!seen.includes(r.id + r.reviewedAt)) { seen.push(r.id + r.reviewedAt); localStorage.setItem("cadaver:seen", JSON.stringify(seen.slice(-200))); }
+  return "";
+}
+/* 제출한 보고서 위에 뜨는 칸: 교수님은 답변·피드백을 쓰고, 학생은 진행 상황을 본다 */
+function reviewPanel(r) {
+  const rs = reviewState(r), b = `reports.${r.id}`;
+  const qas = r.qa.filter((x) => (x.q || "").trim());
+  if (!PROF()) {
+    return `<div class="card review-card no-print">
+      ${rs === "submitted" ? `<h3 style="margin:0 0 4px">제출했습니다</h3>
+        <p class="muted" style="margin:0 0 10px">교수님이 궁금한 점에 답하고 피드백을 남기시면 아래 보고서에 나타납니다.</p>
+        <button class="small" data-act="unsubmit">${ask(`unsubmit:${r.id}`, "제출 취소하고 고치기", "한 번 더 누르면 제출을 취소합니다")}</button>`
+      : `${markSeen(r)}<h3 style="margin:0 0 4px">교수님 피드백이 도착했습니다</h3>
+        <p class="muted" style="margin:0">${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} · 아래 보고서의 '교수님 답변'과 '교수님 피드백'을 확인하세요.</p>`}
+    </div>`;
+  }
+  return `<div class="card review-card no-print">
+    <div class="row-between"><h3 style="margin:0">교수님 답변 · 피드백</h3>
+      <span class="badge ${REVIEW_CLS[rs]}">${REVIEW_LABEL[rs]}</span></div>
+    <p class="muted" style="margin:4px 0 12px">${esc(r.trainee) || "학생"} · ${fmtTs(r.submittedAt)} 제출. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>
+    ${qas.length ? qas.map((x, i) => `<div class="ans-row">
+      <div class="ans-q"><b>Q${i + 1}.</b> ${esc(x.q).replace(/\n/g, "<br>")}</div>
+      <textarea data-bind="${b}.qa.${x.id}.a" placeholder="답변">${esc(x.a)}</textarea></div>`).join("")
+      : `<p class="muted">학생이 적은 질문이 없습니다.</p>`}
+    <label class="field" style="margin-top:10px">피드백<textarea style="min-height:110px" data-bind="${b}.feedback" placeholder="실습 전반에 대한 피드백">${esc(r.feedback)}</textarea></label>
+    <div class="toolbar" style="margin-top:10px;justify-content:flex-end">
+      <button class="small" data-act="returnReport">${ask(`return:${r.id}`, "학생에게 돌려보내기", "한 번 더 누르면 학생이 다시 고칠 수 있습니다")}</button>
+      ${rs === "reviewed" ? `<span class="muted" style="font-size:.85rem">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)} 완료 · 고친 내용도 바로 보입니다</span>`
+        : `<button class="primary" data-act="review">피드백 완료</button>`}
+    </div>
+  </div>`;
 }
 
 function render() { renderHero(); renderList(); renderNav(); renderEditor(); renderPreview(); }
@@ -437,6 +491,8 @@ bindActions({
   mode(d) { S.mode = d.m; save(); window.scrollTo(0, 0); },
   open(d) { openReport(d.id); },
   async del(d) {
+    const rr = S.reports.find((x) => x.id === d.id);
+    if (rr && locked(rr) && !PROF()) return;
     if (!confirm("이 보고서를 삭제할까요? 사진도 함께 지워지며 되돌릴 수 없습니다.")) return;
     for (const s of SLOTS) await PhotoDB.set(`${d.id}:${s}`, null);
     S.reports = S.reports.filter((r) => r.id !== d.id);
@@ -462,6 +518,26 @@ bindActions({
     [st[i], st[j]] = [st[j], st[i]]; save();
   },
   qaAdd() { cur().qa.push(qa()); save(); },
+  rsFilter(d) { S.rs = d.v; save(); },
+  submit() {
+    const r = cur(); if (!r || locked(r)) return;
+    if (doneCount(r) < SECTIONS.length && !armed(`submit:${r.id}`)) return;
+    r.submittedAt = new Date().toISOString(); r.submittedBy = ME()?.name || r.trainee || "";
+    delete r.reviewedAt;
+    S.mode = "preview"; save(); window.scrollTo(0, 0);
+  },
+  unsubmit() {
+    const r = cur(); if (!r || reviewState(r) !== "submitted" || !armed(`unsubmit:${r.id}`)) return;
+    delete r.submittedAt; S.mode = "edit"; save();
+  },
+  review() {
+    const r = cur(); if (!r || !PROF()) return;
+    r.reviewedAt = new Date().toISOString(); r.reviewer = ME()?.name || "교수님"; save();
+  },
+  returnReport() {
+    const r = cur(); if (!r || !PROF() || !armed(`return:${r.id}`)) return;
+    delete r.submittedAt; delete r.reviewedAt; save();
+  },
   qaDel(d) { const r = cur(); r.qa = r.qa.filter((x) => x.id !== d.id); if (!r.qa.length) r.qa.push(qa()); save(); },
   shoot(d) { pickPhoto(d.slot, !!d.cap); },
   async delPhoto(d) {

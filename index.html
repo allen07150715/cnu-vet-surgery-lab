@@ -11,15 +11,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>충남대학교 수의과대학 외과 연구실</title>
-<link rel="stylesheet" href="assets/style.css?v=261210b">
-<script src="assets/app.js?v=261210b"></script>
-<script src="assets/shared.js?v=261210b"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214a">
+<script src="assets/app.js?v=261214a"></script>
+<script src="assets/cadaver-common.js?v=261214a"></script>
+<script src="assets/shared.js?v=261214a"></script>
 </head>
 <body>
 <main>
   <section class="hero">
     <h1 id="labName" style="margin:0"></h1>
   </section>
+
+  <div class="card alert-card" id="alertCard" hidden></div>
 
   <div class="card">
     <h2>구성원</h2>
@@ -88,8 +91,25 @@ function showInstall() {
     document.getElementById("installBtn").hidden = true;
   };
 }
+/* 카데바 보고서 알림: 교수님에게는 답변 대기, 학생에게는 새로 도착한 피드백 */
+function renderAlerts() {
+  const box = document.getElementById("alertCard"), u = Shared.user;
+  if (!box || !u || typeof isProf !== "function") return;
+  const rs = (Store.get("cadaver", { reports: [] }).reports || []);
+  const seen = JSON.parse(localStorage.getItem("cadaver:seen") || "[]");
+  const list = isProf(u)
+    ? rs.filter((r) => reviewState(r) === "submitted")
+    : rs.filter((r) => r.trainee === u.name && reviewState(r) === "reviewed" && !seen.includes(r.id + r.reviewedAt));
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.innerHTML = `<h3 style="margin:0 0 8px">${isProf(u) ? `답변을 기다리는 카데바 실습 보고서 ${list.length}건` : `카데바 실습 보고서에 교수님 피드백이 도착했습니다 (${list.length}건)`}</h3>
+    <ul style="margin:0;padding-left:18px;line-height:1.8">${list.slice(0, 6).map((r) => `<li><a href="cadaver.html?view=${encodeURIComponent(r.id)}">${esc(r.date || "")} · ${esc(r.trainee || "")} · ${esc(procText(r.procedure)) || "술기 미입력"}</a></li>`).join("")}</ul>
+    ${list.length > 6 ? `<p style="margin:6px 0 0"><a href="cadaver.html">전체 보기 →</a></p>` : ""}`;
+}
+addEventListener("storage", (e) => { if (e.key === "lab:cadaver") renderAlerts(); });
 document.addEventListener("DOMContentLoaded", () => {
   showInstall();
+  renderAlerts();
   document.getElementById("labName").textContent = LAB.name;
   const students = rosterStudents();
   const years = [...new Set(students.map((s) => s.year))];
