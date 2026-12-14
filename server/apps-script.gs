@@ -37,6 +37,7 @@ function route_(req) {
   // 로그인하지 않고 쓰는 것
   if (op === "signup") return signup_(req);
   if (op === "login") return login_(req);
+  if (op === "pushMsg") return pushMsg_(req.endpoint);   // 휴대폰 앱이 알림 내용을 받아 갈 때 (기기 주소로 확인)
   // 여기부터는 로그인한 회원만
   const me = check_(req.tok);
   if (!me) return { ok: false, error: "auth" };
@@ -47,6 +48,9 @@ function route_(req) {
   if (op === "putPhoto") return putPhoto_(req.k, req.data);
   if (op === "getPhoto") return getPhoto_(req.k);
   if (op === "delPhoto") return delPhoto_(req.k);
+  if (op === "pushKey") return { ok: true, key: vapid_().pub };
+  if (op === "pushSub") return pushSub_(me, req.endpoint);
+  if (op === "pushUnsub") return pushUnsub_(me, req.endpoint);
   if (op === "bigStart") return bigStart_(req);
   if (op === "bigDone") return bigDone_(req.k);
   if (op === "bigGet") return bigGet_(req.k, req.start, req.len);
@@ -234,6 +238,7 @@ function readRow_(sh, row) {
 // 바뀐 기록을 쓴다. 항목마다 rev 를 하나씩 올려서 다른 사람이 받아 갈 수 있게 한다.
 // 고칠 수 없는 기록은 쓰지 않고, 지금 저장된 내용을 denied 로 돌려줘 그 기기가 되돌리게 한다
 function push_(me, items) {
+  let events = [], out;
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -247,7 +252,8 @@ function push_(me, items) {
     const denied = [];
     items.forEach(function (it) {
       if (!it || !it.k) return;
-      const cur = rowOf[it.k] && it.k.indexOf("grad/") === 0 ? readRow_(sh, rowOf[it.k]) : null;
+      const watch = it.k.indexOf("cadaver/reports/") === 0 || it.k.indexOf("preop/lists/") === 0;
+      const cur = rowOf[it.k] && (watch || it.k.indexOf("grad/") === 0) ? readRow_(sh, rowOf[it.k]) : null;
       if (!gradAllowed_(me, it, cur)) {
         denied.push(cur && !cur.del ? { k: it.k, v: cur.v } : { k: it.k, del: true });
         return;
@@ -266,13 +272,203 @@ function push_(me, items) {
       const range = sh.getRange(row, 1, 1, width);
       range.setNumberFormat("@");
       range.setValues([vals]);
+      if (watch && !it.del) { try { events = events.concat(pushEvents_(it.k, cur && !cur.del ? cur.v : "", it.v)); } catch (e) {} }
     });
     props.setProperty("REV", String(rev));
     CacheService.getScriptCache().put("REV", String(rev), 21600);
-    return { ok: true, rev: rev, denied: denied };
+    out = { ok: true, rev: rev, denied: denied };
   } finally {
     lock.releaseLock();
   }
+  // 휴대폰 알림은 저장이 끝난 뒤에 보낸다 (실패해도 저장에는 영향 없음)
+  events.forEach(function (ev) {
+    try { pushSend_(ev[0], ev[1], ev[2], ev[3], me.name); } catch (e) { console.warn("push", e); }
+  });
+  return out;
+}
+
+// ---------- 휴대폰 푸시 알림 (Web Push) ----------
+// 알림 내용은 이 서버에 잠시 맡겨 두고, 휴대폰에는 "새 알림이 있다"는 빈 신호만 보낸다.
+// 신호를 받은 휴대폰(앱의 sw.js)이 pushMsg 로 내용을 받아 알림을 띄운다. 그래서 내용 암호화가 필요 없고,
+// 푸시 서비스에 보내는 서명(VAPID, P-256 ECDSA)만 여기서 직접 계산한다. 서명 키는 스크립트 속성에만 있다.
+// 아래 명단은 assets/app.js, assets/cadaver-common.js 의 명단과 같아야 한다.
+const PUSH_CADAVER = ["정재민", "이해범", "성정현", "김영진"];
+const PUSH_PREOP_REVIEWERS = ["김영진", "성정현"];
+const PUSH_PREOP_PROFS = ["정재민", "이해범"];
+const PUSH_SITE = "https://allen07150715.github.io/cnu-vet-surgery-lab/";
+
+const EC_P = BigInt("0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
+const EC_N = BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+const EC_G = [BigInt("0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"),
+  BigInt("0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")];
+function ecMod_(a, m) { const r = a % m; return r < BigInt(0) ? r + m : r; }
+function ecInv_(a, m) {
+  let lm = BigInt(1), hm = BigInt(0), low = ecMod_(a, m), high = m;
+  while (low > BigInt(1)) {
+    const q = high / low;
+    const nm = hm - lm * q, nw = high - low * q;
+    hm = lm; high = low; lm = nm; low = nw;
+  }
+  return ecMod_(lm, m);
+}
+function ecAdd_(P, Q) {
+  if (!P) return Q;
+  if (!Q) return P;
+  let l;
+  if (P[0] === Q[0]) {
+    if (ecMod_(P[1] + Q[1], EC_P) === BigInt(0)) return null;
+    l = ecMod_((BigInt(3) * P[0] * P[0] - BigInt(3)) * ecInv_(BigInt(2) * P[1], EC_P), EC_P);
+  } else {
+    l = ecMod_((Q[1] - P[1]) * ecInv_(Q[0] - P[0], EC_P), EC_P);
+  }
+  const x = ecMod_(l * l - P[0] - Q[0], EC_P);
+  return [x, ecMod_(l * (P[0] - x) - P[1], EC_P)];
+}
+function ecMul_(k, P) {
+  let R = null, A = P;
+  while (k > BigInt(0)) {
+    if (k & BigInt(1)) R = ecAdd_(R, A);
+    A = ecAdd_(A, A);
+    k >>= BigInt(1);
+  }
+  return R;
+}
+function bytesToBig_(b) {
+  let h = "0x0";
+  for (let i = 0; i < b.length; i++) h += ((b[i] & 255) < 16 ? "0" : "") + (b[i] & 255).toString(16);
+  return BigInt(h);
+}
+function bigToBytes_(n) {
+  const h = n.toString(16).padStart(64, "0"), out = [];
+  for (let i = 0; i < 64; i += 2) { const v = parseInt(h.substr(i, 2), 16); out.push(v > 127 ? v - 256 : v); }
+  return out;
+}
+function b64u_(bytes) { return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, ""); }
+// ES256 서명: k 는 비밀키와 메시지로 정한다 (HMAC, RFC 6979 와 같은 생각)
+function ecSign_(msg, dBytes) {
+  const hb = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, msg, Utilities.Charset.UTF_8);
+  const h = bytesToBig_(hb), d = bytesToBig_(dBytes);
+  for (let ctr = 0; ctr < 100; ctr++) {
+    const kb = Utilities.computeHmacSha256Signature(hb.concat([ctr]), dBytes);
+    const k = ecMod_(bytesToBig_(kb), EC_N);
+    if (k === BigInt(0)) continue;
+    const r = ecMod_(ecMul_(k, EC_G)[0], EC_N);
+    if (r === BigInt(0)) continue;
+    const s = ecMod_(ecInv_(k, EC_N) * (h + r * d), EC_N);
+    if (s === BigInt(0)) continue;
+    return bigToBytes_(r).concat(bigToBytes_(s));
+  }
+  throw new Error("sign");
+}
+// 서명 키: 처음 한 번 만들어 스크립트 속성에 둔다
+function vapid_() {
+  const props = props_(), raw = props.getProperty("VAPID");
+  if (raw) return JSON.parse(raw);
+  let seed = [];
+  for (let i = 0; i < 4; i++) seed = seed.concat(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    Utilities.getUuid() + Utilities.getUuid() + Date.now() + Math.random()));
+  const d = ecMod_(bytesToBig_(seed), EC_N - BigInt(1)) + BigInt(1);
+  const Q = ecMul_(d, EC_G);
+  const v = { d: b64u_(bigToBytes_(d)), pub: b64u_([4].concat(bigToBytes_(Q[0]), bigToBytes_(Q[1]))) };
+  props.setProperty("VAPID", JSON.stringify(v));
+  return v;
+}
+function vapidJwt_(aud) {
+  const cache = CacheService.getScriptCache(), ck = "jwt:" + aud, hit = cache.get(ck);
+  if (hit) return hit;
+  const v = vapid_();
+  const enc = function (o) { return b64u_(Utilities.newBlob(JSON.stringify(o)).getBytes()); };
+  const body = enc({ typ: "JWT", alg: "ES256" }) + "." +
+    enc({ aud: aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: PUSH_SITE });
+  const jwt = body + "." + b64u_(ecSign_(body, Utilities.base64DecodeWebSafe(v.d + "==".slice(0, (4 - v.d.length % 4) % 4))));
+  cache.put(ck, jwt, 6 * 3600);
+  return jwt;
+}
+
+// 구독: 사람마다 기기 5대까지. 같은 기기를 다른 아이디로 쓰면 마지막 아이디로 옮긴다
+function pushSubs_(id) { try { return JSON.parse(props_().getProperty("push:" + id) || "[]"); } catch (e) { return []; } }
+function pushSub_(me, endpoint) {
+  if (!/^https:\/\//.test(String(endpoint || "")) || String(endpoint).length > 1000) return { ok: false, error: "endpoint" };
+  const props = props_(), all = props.getProperties();
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf("push:") !== 0 || k === "push:" + me.id) return;
+    const list = JSON.parse(all[k] || "[]"), left = list.filter(function (s) { return s.e !== endpoint; });
+    if (left.length !== list.length) props.setProperty(k, JSON.stringify(left));
+  });
+  const mine = pushSubs_(me.id).filter(function (s) { return s.e !== endpoint; });
+  mine.push({ e: endpoint, at: new Date().toISOString() });
+  props.setProperty("push:" + me.id, JSON.stringify(mine.slice(-5)));
+  return { ok: true };
+}
+function pushUnsub_(me, endpoint) {
+  props_().setProperty("push:" + me.id, JSON.stringify(pushSubs_(me.id).filter(function (s) { return s.e !== endpoint; })));
+  return { ok: true };
+}
+function pushKey_(endpoint) {
+  return "pm:" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, endpoint)).slice(0, 40);
+}
+// 휴대폰이 신호를 받고 내용을 가져간다 (기기 주소를 아는 기기만 자기 알림을 받는다). 하나씩 꺼낸다
+function pushMsg_(endpoint) {
+  if (!endpoint) return { ok: false, error: "endpoint" };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const cache = CacheService.getScriptCache(), k = pushKey_(String(endpoint));
+    const list = JSON.parse(cache.get(k) || "[]");
+    const msg = list.shift() || null;
+    if (list.length) cache.put(k, JSON.stringify(list), 21600); else cache.remove(k);
+    return { ok: true, msg: msg };
+  } finally {
+    lock.releaseLock();
+  }
+}
+// 이름 → 그 이름으로 가입한 사람들의 기기에 알림을 보낸다
+function pushSend_(names, title, body, url, exceptName) {
+  const want = {};
+  names.forEach(function (n) { n = String(n || "").trim(); if (n && n !== exceptName) want[n] = true; });
+  if (!Object.keys(want).length) return;
+  const users = allUsers_().filter(function (u) { return u.status === "active" && want[u.name]; });
+  const cache = CacheService.getScriptCache(), reqs = [], targets = [];
+  users.forEach(function (u) {
+    pushSubs_(u.id).forEach(function (s) {
+      const k = pushKey_(s.e), list = JSON.parse(cache.get(k) || "[]");
+      list.push({ t: title, b: body, u: url, at: Date.now() });
+      cache.put(k, JSON.stringify(list.slice(-20)), 21600);
+      const aud = s.e.match(/^https:\/\/[^/]+/)[0];
+      reqs.push({ url: s.e, method: "post", payload: "", muteHttpExceptions: true,
+        headers: { TTL: "86400", Urgency: "high", Authorization: "vapid t=" + vapidJwt_(aud) + ", k=" + vapid_().pub } });
+      targets.push({ id: u.id, e: s.e });
+    });
+  });
+  if (!reqs.length) return;
+  const res = UrlFetchApp.fetchAll(reqs);
+  res.forEach(function (r, i) {   // 앱을 지웠거나 알림을 끈 기기는 명단에서 뺀다
+    const c = r.getResponseCode();
+    if (c === 404 || c === 410) pushUnsub_({ id: targets[i].id }, targets[i].e);
+  });
+  return res.map(function (r) { return r.getResponseCode(); });
+}
+// 저장된 기록이 바뀐 것을 보고 누구에게 알릴지 정한다 (홈 화면 노란 알림과 같은 규칙)
+function pushEvents_(k, oldV, newV) {
+  if (k.indexOf("cadaver/reports/") !== 0 && k.indexOf("preop/lists/") !== 0) return [];
+  let o = {}, n = {};
+  try { o = oldV ? JSON.parse(oldV) : {}; } catch (e) {}
+  try { n = newV ? JSON.parse(newV) : {}; } catch (e) { return []; }
+  const fresh = function (f) { return n[f] && n[f] !== o[f]; };
+  const ev = [];
+  if (k.indexOf("cadaver/reports/") === 0) {
+    const what = [n.trainee, n.date, n.procedure].filter(Boolean).join(" · ");
+    const url = "cadaver.html?view=" + encodeURIComponent(n.id || "");
+    if (fresh("reviewedAt")) ev.push([[n.trainee], "카데바 보고서에 피드백이 도착했습니다", (n.reviewer ? n.reviewer + " · " : "") + what, url]);
+    else if (fresh("submittedAt") && !n.reviewedAt) ev.push([PUSH_CADAVER.filter(function (x) { return x !== n.trainee; }), "피드백을 기다리는 카데바 보고서", what, url]);
+  } else {
+    const what = [n.date, [n.chart, n.animal].filter(Boolean).join(" "), n.procedure].filter(Boolean).join(" · ");
+    const url = "preop.html?open=" + encodeURIComponent(n.id || "");
+    if (fresh("confirmedAt")) ev.push([PUSH_PREOP_REVIEWERS.concat([n.attending]), "수술 전 체크리스트가 최종확인되었습니다", what + (n.confirmedBy ? " · " + n.confirmedBy : ""), url]);
+    else if (fresh("reviewedAt") && !n.confirmedAt) ev.push([PUSH_PREOP_PROFS, "최종확인할 수술 전 체크리스트", what + (n.reviewedBy ? " · 검토 " + n.reviewedBy : ""), url]);
+    else if (fresh("submittedAt") && !n.reviewedAt && !n.confirmedAt) ev.push([PUSH_PREOP_REVIEWERS, "검토할 수술 전 체크리스트 (제출됨)", what + (n.submittedBy ? " · " + n.submittedBy : ""), url]);
+  }
+  return ev;
 }
 
 // ---------- 사진 ----------

@@ -416,3 +416,52 @@ if (typeof PhotoDB !== "undefined" && Shared.on) (() => {
     catch (e) { if (!queue().includes(k)) setQueue([...queue(), k]); }
   };
 })();
+
+/* 휴대폰 알림 (푸시): 이 기기를 내 아이디에 등록해 두면, 제출·검토·최종확인·피드백 때 서버가 신호를 보내고
+   앱(sw.js)이 내용을 받아 알림을 띄운다. 아이폰은 홈 화면에 앱으로 설치한 뒤에만 된다 (iOS 16.4 이상). */
+const LabPush = (() => {
+  const ok = () => Shared.on && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const app = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const keyBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "==".slice(0, (4 - s.length % 4) % 4)), (c) => c.charCodeAt(0));
+  const reg = () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready);
+  async function current() { if (!ok()) return null; const r = await reg(); return r.pushManager.getSubscription(); }
+  /* 지금 상태: unsupported / need-install / denied / on / off */
+  async function state() {
+    if (!Shared.on) return "unsupported";
+    if (!ok()) return ios() && !app() ? "need-install" : "unsupported";
+    if (Notification.permission === "denied") return "denied";
+    return (await current()) && Notification.permission === "granted" ? "on" : "off";
+  }
+  async function enable() {
+    if (!ok() || !Shared.ready) throw new Error("unsupported");
+    if (await Notification.requestPermission() !== "granted") throw new Error("denied");
+    const { key } = await Shared.call({ op: "pushKey" });
+    const r = await reg();
+    let sub = await r.pushManager.getSubscription();
+    if (sub) { try { await sub.unsubscribe(); } catch (e) {} }   // 서버 키가 바뀌었을 수 있어 새로 받는다
+    sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+    await Shared.call({ op: "pushSub", endpoint: sub.endpoint });
+    localStorage.setItem("labpush:at", JSON.stringify({ at: Date.now(), who: Shared.user?.id }));
+  }
+  async function disable() {
+    const sub = await current();
+    if (!sub) return;
+    try { await Shared.call({ op: "pushUnsub", endpoint: sub.endpoint }); } catch (e) {}
+    await sub.unsubscribe();
+    localStorage.removeItem("labpush:at");
+  }
+  /* 켜 둔 기기는 하루에 한 번(또는 다른 아이디로 로그인했을 때) 서버에 다시 알려 둔다 */
+  Shared.afterSync(async () => {
+    try {
+      if (!ok() || Notification.permission !== "granted" || !Shared.user) return;
+      const last = JSON.parse(localStorage.getItem("labpush:at") || "null");
+      if (last && last.who === Shared.user.id && Date.now() - last.at < 86400000) return;
+      const sub = await current();
+      if (!sub) return;
+      await Shared.call({ op: "pushSub", endpoint: sub.endpoint });
+      localStorage.setItem("labpush:at", JSON.stringify({ at: Date.now(), who: Shared.user.id }));
+    } catch (e) {}
+  });
+  return { state, enable, disable };
+})();

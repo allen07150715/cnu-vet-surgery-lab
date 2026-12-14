@@ -11,10 +11,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>충남대학교 수의과대학 외과 연구실</title>
-<link rel="stylesheet" href="assets/style.css?v=261214g">
-<script src="assets/app.js?v=261214g"></script>
-<script src="assets/cadaver-common.js?v=261214g"></script>
-<script src="assets/shared.js?v=261214g"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214h">
+<script src="assets/app.js?v=261214h"></script>
+<script src="assets/cadaver-common.js?v=261214h"></script>
+<script src="assets/shared.js?v=261214h"></script>
 </head>
 <body>
 <main>
@@ -57,6 +57,12 @@
     </a>
   </div>
 
+  <div class="card no-print" id="pushCard" hidden>
+    <div class="row-between"><h3 style="margin:0">휴대폰 알림</h3>
+      <button class="small" id="pushBtn"></button></div>
+    <p class="muted" id="pushHow" style="margin:8px 0 0"></p>
+  </div>
+
   <div class="card install-card no-print" id="installCard" hidden>
     <div class="row-between"><h3 style="margin:0">휴대폰에 앱으로 설치</h3>
       <button class="primary small" id="installBtn" hidden>앱 설치</button></div>
@@ -73,6 +79,29 @@ addEventListener("beforeinstallprompt", (e) => {
   const b = document.getElementById("installBtn"); if (b) b.hidden = false;
 });
 addEventListener("appinstalled", () => { const c = document.getElementById("installCard"); if (c) c.hidden = true; });
+/* 휴대폰 알림 켜기/끄기: 제출·검토·최종확인·피드백이 생기면 이 기기에 알림이 온다 */
+async function showPush() {
+  const card = document.getElementById("pushCard"), btn = document.getElementById("pushBtn"), how = document.getElementById("pushHow");
+  if (!card || typeof LabPush === "undefined" || !Shared.user) return;
+  const st = await LabPush.state();
+  if (st === "unsupported") { card.hidden = true; return; }
+  card.hidden = false;
+  btn.hidden = !["on", "off"].includes(st);
+  btn.className = st === "off" ? "small primary" : "small";
+  btn.textContent = st === "on" ? "알림 끄기" : "알림 켜기";
+  how.innerHTML = {
+    on: "이 기기에 알림이 켜져 있습니다. 카데바 보고서·수술 전 체크리스트를 제출하거나 검토·최종확인·피드백하면 받을 사람의 휴대폰에 알림이 옵니다.",
+    off: "켜 두면 카데바 보고서·수술 전 체크리스트가 제출되거나 검토·최종확인·피드백이 생겼을 때 이 기기로 알림이 옵니다. 기기마다 한 번씩 켜 주세요.",
+    "need-install": "아이폰은 먼저 이 홈페이지를 <b>홈 화면에 앱으로 설치</b>한 뒤, 설치한 앱을 열어 여기서 알림을 켜 주세요 (iOS 16.4 이상).",
+    denied: "이 기기에서 알림이 차단되어 있습니다. 휴대폰 설정 → 알림(또는 브라우저 사이트 설정)에서 이 홈페이지·앱의 알림을 허용한 뒤 다시 열어 주세요.",
+  }[st];
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { st === "on" ? await LabPush.disable() : await LabPush.enable(); }
+    catch (e) { alert(e.message === "denied" ? "알림을 허용해야 받을 수 있습니다." : "알림을 켜지 못했습니다. 잠시 뒤 다시 눌러 주세요."); }
+    btn.disabled = false; showPush();
+  };
+}
 function showInstall() {
   const app = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   if (app) return;
@@ -128,6 +157,7 @@ addEventListener("storage", (e) => { if (e.key === "lab:cadaver") renderAlerts()
 document.addEventListener("DOMContentLoaded", () => {
   showInstall();
   renderAlerts();
+  Shared.afterSync(showPush);
   document.getElementById("labName").textContent = LAB.name;
   const students = rosterStudents();
   const years = [...new Set(students.map((s) => s.year))];
