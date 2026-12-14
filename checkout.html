@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>실습용 반출</title>
-<link rel="stylesheet" href="assets/style.css?v=261214a">
-<script src="assets/app.js?v=261214a"></script>
-<script src="assets/cadaver-common.js?v=261214a"></script>
-<script src="assets/photos.js?v=261214a"></script>
-<script src="assets/shared.js?v=261214a"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214b">
+<script src="assets/app.js?v=261214b"></script>
+<script src="assets/cadaver-common.js?v=261214b"></script>
+<script src="assets/photos.js?v=261214b"></script>
+<script src="assets/shared.js?v=261214b"></script>
 <style>
   .flow { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
   .flow div { flex: 1 1 200px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: .86rem; }
@@ -126,7 +126,7 @@ const reportOf = (e) => e.reportId && (Store.get("cadaver", { reports: [] }).rep
 function status(e) {
   const r = reportOf(e);
   if (r && reviewState(r) === "reviewed") return { key: "done", label: "피드백 완료", cls: "ok" };
-  if (r && reviewState(r) === "submitted") return { key: "done", label: "보고서 제출 · 답변 대기", cls: "ok" };
+  if (r && reviewState(r) === "submitted") return { key: "done", label: "보고서 제출 · 피드백 대기", cls: "ok" };
   if (r) return { key: "report", label: `보고서 작성 중 ${doneCount(r)}/${SECTIONS.length}`, cls: "" };
   if (!stepOf(e, "inst").ph.length) return { key: "wait", label: "기구 사진 대기", cls: "warn" };
   return { key: "report", label: "보고서 작성 전", cls: "warn" };
@@ -293,7 +293,7 @@ function reportBox(e) {
   </div>`;
   const n = doneCount(r), rs = reviewState(r), full = rs !== "draft";
   return `<div class="step-box ${full ? "done" : "wait"}">
-    <h4>${REPORT_LABEL} <span>${rs === "reviewed" ? "✓ 피드백 완료" : rs === "submitted" ? "✓ 제출 · 답변 대기" : "작성 중"}</span></h4>
+    <h4>${REPORT_LABEL} <span>${rs === "reviewed" ? "✓ 피드백 완료" : rs === "submitted" ? "✓ 제출 · 피드백 대기" : "작성 중"}</span></h4>
     <div class="rep-bar">${bar(n / SECTIONS.length, !full)}<span>${n} / ${SECTIONS.length}</span></div>
     <div class="toolbar">
       ${full ? "" : `<a class="btn small primary" href="cadaver.html?from=${e.id}">이어서 쓰기</a>`}

@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261214a">
-<script src="assets/app.js?v=261214a"></script>
-<script src="assets/cadaver-common.js?v=261214a"></script>
-<script src="assets/photos.js?v=261214a"></script>
-<script src="assets/shared.js?v=261214a"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214b">
+<script src="assets/app.js?v=261214b"></script>
+<script src="assets/cadaver-common.js?v=261214b"></script>
+<script src="assets/photos.js?v=261214b"></script>
+<script src="assets/shared.js?v=261214b"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -192,13 +192,13 @@ function renderList() {
   document.getElementById("listCard").innerHTML = `
     <div class="row-between" style="margin-bottom:8px">
       <h3 style="margin:0">보고서 목록 <span class="muted">(${S.reports.length}건)</span>
-        ${waiting ? ` <span class="badge warn">답변 대기 ${waiting}건</span>` : ""}</h3>
+        ${waiting ? ` <span class="badge warn">피드백 대기 ${waiting}건</span>` : ""}</h3>
       <div class="toolbar">
         <select id="who"><option value="">전체 작성자</option>${names.map((n) => `<option ${n === S.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
         <a class="btn small" href="cadaver-summary.html">술기별 현황 →</a>
       </div>
     </div>
-    <div class="chips" style="margin-bottom:8px">${[["", "전체"], ["draft", "작성 중"], ["submitted", "답변 대기"], ["reviewed", "피드백 완료"]].map(([k, t]) =>
+    <div class="chips" style="margin-bottom:8px">${[["", "전체"], ["draft", "작성 중"], ["submitted", "피드백 대기"], ["reviewed", "피드백 완료"]].map(([k, t]) =>
       `<span class="chip ${(S.rs || "") === k ? "on" : ""}" data-act="rsFilter" data-v="${k}">${t}${k ? ` ${S.reports.filter((r) => reviewState(r) === k).length}` : ""}</span>`).join("")}</div>
     ${shown.length ? `<table>
       <tr><th>실습일</th><th>작성자</th><th>술기</th><th>카데바 번호</th><th style="width:150px">작성 상태</th><th></th></tr>
@@ -285,7 +285,14 @@ function renderEditor() {
   </section>
 
   <section class="card sec" id="sec5">${secHead(r, 4)}
-    <p class="muted" style="margin:0 0 8px">실습하면서 궁금했던 점을 적어 제출하면 교수님이 답변해 주십니다.</p>
+    <div class="grid-2">
+      <label class="field">잘된 점<textarea style="min-height:120px" data-bind="${b}.good">${esc(r.good)}</textarea></label>
+      <label class="field">어려웠던 점 / 다음에 개선할 점<textarea style="min-height:120px" data-bind="${b}.improve">${esc(r.improve)}</textarea></label>
+    </div>
+  </section>
+
+  <section class="card sec" id="sec6">${secHead(r, 5)}
+    <p class="muted" style="margin:0 0 8px">실습하면서 궁금했던 점을 적어 주세요. 제출하면 교수님이 보고 피드백을 남겨 주십니다.</p>
     <table class="qa"><tr><th style="width:40px">No.</th><th>질문</th><th style="width:40px"></th></tr>
       ${r.qa.map((x, i) => `<tr><td><b>${i + 1}</b></td>
         <td><textarea data-bind="${b}.qa.${x.id}.q" placeholder="질문">${esc(x.q)}</textarea></td>
@@ -293,6 +300,7 @@ function renderEditor() {
     </table>
     <button class="small" data-act="qaAdd" style="margin-top:8px">+ 질문 추가</button>
   </section>
+
 
   <div class="bottom-bar no-print">
     <span class="muted">작성 내용은 ${Shared.on ? "연구실 공유 저장소에" : "이 브라우저에"} 자동 저장됩니다.</span>
@@ -309,8 +317,10 @@ const img = (src) => (src ? `<img src="${src}">` : "사진 없음");
 const fmtTs = (iso) => { if (!iso) return ""; const d = new Date(iso); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 function reportHTML(r, ph) {
-  /* 답변·피드백: 교수님 화면에서는 늘, 학생 화면에서는 피드백 완료 뒤에 보인다 */
-  const showAns = reviewState(r) === "reviewed" || PROF();
+  /* 교수님 피드백: 학생 화면에서는 피드백 완료 뒤에, 교수님 화면에서는 제출된 뒤부터 보인다 */
+  const showFb = reviewState(r) === "reviewed" || (PROF() && locked(r));
+  /* 예전 양식에서 학생이 직접 적은 답변이 있으면 그 칸만 남긴다 */
+  const oldAns = (r.qa || []).some((x) => (x.a || "").trim());
   const steps = r.steps.filter((s) => s.text.trim());
   const qas = r.qa.filter((x) => x.q.trim() || x.a.trim());
   return `<div class="report-doc">
@@ -338,16 +348,19 @@ function reportHTML(r, ph) {
       <tr><td class="ph">${img(ph.out)}</td><td class="ph">${img(ph.in)}</td></tr>
       <tr><td>반출일시: ${v(fmtDT(r.outAt))}</td><td>반납일시: ${v(fmtDT(r.inAt))}</td></tr>
     </table>
-    <h2>5. 궁금한 점</h2>
+    <h2>5. 느낀점</h2>
     <table class="grid">
-      <tr><th style="width:50px">No.</th><th>질문</th><th>교수님 답변</th></tr>
-      ${(qas.length ? qas : [{ q: "", a: "" }]).map((x, i) => `<tr><td>${i + 1}</td><td>${v(x.q)}</td><td>${showAns ? v(x.a) : `<span class="empty">답변 대기</span>`}</td></tr>`).join("")}
+      <tr><th>잘된 점</th><th>어려웠던 점 / 다음에 개선할 점</th></tr>
+      <tr><td>${v(r.good)}</td><td>${v(r.improve)}</td></tr>
     </table>
-    ${showAns || (r.feedback || "").trim() ? `<h2>교수님 피드백</h2>
-    <div class="box">${showAns ? v(r.feedback) : `<span class="empty">피드백 대기</span>`}</div>
+    <h2>6. 궁금한 점</h2>
+    <table class="grid">
+      <tr><th style="width:50px">No.</th><th>질문</th>${oldAns ? "<th>답변</th>" : ""}</tr>
+      ${(qas.length ? qas : [{ q: "", a: "" }]).map((x, i) => `<tr><td>${i + 1}</td><td>${v(x.q)}</td>${oldAns ? `<td>${v(x.a)}</td>` : ""}</tr>`).join("")}
+    </table>
+    ${showFb ? `<h2>7. 교수님 피드백</h2>
+    <div class="box">${v(r.feedback)}</div>
     ${r.reviewedAt ? `<p class="doc-sign">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)}</p>` : ""}` : ""}
-    ${(r.good || "").trim() || (r.improve || "").trim() ? `<h2>느낀점 (예전 양식)</h2>
-    <table class="grid"><tr><th>잘된 점</th><th>어려웠던 점 / 다음에 개선할 점</th></tr><tr><td>${v(r.good)}</td><td>${v(r.improve)}</td></tr></table>` : ""}
   </div>`;
 }
 
@@ -361,8 +374,9 @@ function reportText(r) {
     ...r.steps.filter((s) => s.text.trim()).map((s, i) => `  ${i + 1}. ${s.text.trim()}`), "",
     "3. 수술 후 사진", `사진 1 설명: ${t(r.notes.post1)}`, `사진 2 설명: ${t(r.notes.post2)}`, "",
     "4. 반출 / 반납", `반출일시: ${t(fmtDT(r.outAt))}`, `반납일시: ${t(fmtDT(r.inAt))}`, "",
-    "5. 궁금한 점", ...r.qa.filter((x) => x.q.trim()).map((x, i) => `  Q${i + 1}. ${x.q.trim()}\n  A${i + 1}. ${reviewState(r) === "reviewed" || PROF() ? t(x.a) : "(답변 대기)"}`), "",
-    "교수님 피드백", reviewState(r) === "reviewed" || PROF() ? t(r.feedback) : "(피드백 대기)",
+    "5. 느낀점", `잘된 점: ${t(r.good)}`, `어려웠던 점 / 다음에 개선할 점: ${t(r.improve)}`, "",
+    "6. 궁금한 점", ...r.qa.filter((x) => x.q.trim()).map((x, i) => `  ${i + 1}. ${x.q.trim()}${(x.a || "").trim() ? `\n     답변: ${x.a.trim()}` : ""}`),
+    ...(reviewState(r) === "reviewed" ? ["", "7. 교수님 피드백", t(r.feedback)] : []),
   ];
   return lines.join("\n");
 }
@@ -386,28 +400,25 @@ function markSeen(r) {
   if (!seen.includes(r.id + r.reviewedAt)) { seen.push(r.id + r.reviewedAt); localStorage.setItem("cadaver:seen", JSON.stringify(seen.slice(-200))); }
   return "";
 }
-/* 제출한 보고서 위에 뜨는 칸: 교수님은 답변·피드백을 쓰고, 학생은 진행 상황을 본다 */
+/* 제출한 보고서 위에 뜨는 칸: 교수님은 피드백을 쓰고, 학생은 진행 상황을 본다 */
 function reviewPanel(r) {
   const rs = reviewState(r), b = `reports.${r.id}`;
   const qas = r.qa.filter((x) => (x.q || "").trim());
   if (!PROF()) {
     return `<div class="card review-card no-print">
       ${rs === "submitted" ? `<h3 style="margin:0 0 4px">제출했습니다</h3>
-        <p class="muted" style="margin:0 0 10px">교수님이 궁금한 점에 답하고 피드백을 남기시면 아래 보고서에 나타납니다.</p>
+        <p class="muted" style="margin:0 0 10px">교수님이 피드백을 남기시면 아래 보고서 맨 끝에 나타납니다.</p>
         <button class="small" data-act="unsubmit">${ask(`unsubmit:${r.id}`, "제출 취소하고 고치기", "한 번 더 누르면 제출을 취소합니다")}</button>`
       : `${markSeen(r)}<h3 style="margin:0 0 4px">교수님 피드백이 도착했습니다</h3>
-        <p class="muted" style="margin:0">${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} · 아래 보고서의 '교수님 답변'과 '교수님 피드백'을 확인하세요.</p>`}
+        <p class="muted" style="margin:0">${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} · 아래 보고서 맨 끝의 '교수님 피드백'을 확인하세요.</p>`}
     </div>`;
   }
   return `<div class="card review-card no-print">
-    <div class="row-between"><h3 style="margin:0">교수님 답변 · 피드백</h3>
+    <div class="row-between"><h3 style="margin:0">교수님 피드백</h3>
       <span class="badge ${REVIEW_CLS[rs]}">${REVIEW_LABEL[rs]}</span></div>
     <p class="muted" style="margin:4px 0 12px">${esc(r.trainee) || "학생"} · ${fmtTs(r.submittedAt)} 제출. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>
-    ${qas.length ? qas.map((x, i) => `<div class="ans-row">
-      <div class="ans-q"><b>Q${i + 1}.</b> ${esc(x.q).replace(/\n/g, "<br>")}</div>
-      <textarea data-bind="${b}.qa.${x.id}.a" placeholder="답변">${esc(x.a)}</textarea></div>`).join("")
-      : `<p class="muted">학생이 적은 질문이 없습니다.</p>`}
-    <label class="field" style="margin-top:10px">피드백<textarea style="min-height:110px" data-bind="${b}.feedback" placeholder="실습 전반에 대한 피드백">${esc(r.feedback)}</textarea></label>
+    ${qas.length ? `<div class="ans-q"><b>학생 질문</b><ol style="margin:4px 0 0;padding-left:20px">${qas.map((x) => `<li>${esc(x.q).replace(/\n/g, "<br>")}</li>`).join("")}</ol></div>` : ""}
+    <label class="field" style="margin-top:10px">피드백 <span class="muted" style="font-weight:normal">(질문에 대한 답도 여기에 적어 주세요)</span><textarea style="min-height:140px" data-bind="${b}.feedback" placeholder="실습 전반에 대한 피드백">${esc(r.feedback)}</textarea></label>
     <div class="toolbar" style="margin-top:10px;justify-content:flex-end">
       <button class="small" data-act="returnReport">${ask(`return:${r.id}`, "학생에게 돌려보내기", "한 번 더 누르면 학생이 다시 고칠 수 있습니다")}</button>
       ${rs === "reviewed" ? `<span class="muted" style="font-size:.85rem">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)} 완료 · 고친 내용도 바로 보입니다</span>`

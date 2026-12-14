@@ -7,8 +7,8 @@ const PROC_RENAME = { fho: "FHNO" };
 const procList = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean)
   .map((x) => PROC_RENAME[x.toLowerCase()] || x);
 const procText = (v) => procList(v).join(", ");
-/* 학생이 쓰는 다섯 칸. 다 쓰고 '제출'하면 교수님이 궁금한 점에 답하고 피드백을 남긴다 */
-const SECTIONS = ["기본 정보", "수술 방법", "수술 후 사진", "반출 / 반납 기구 사진", "궁금한 점"];
+/* 학생이 쓰는 여섯 칸. 다 쓰고 '제출'하면 교수님이 보고 피드백을 남기고, 피드백은 보고서 맨 끝에 붙는다 */
+const SECTIONS = ["기본 정보", "수술 방법", "수술 후 사진", "반출 / 반납 기구 사진", "느낀점", "궁금한 점"];
 
 /* 섹션별 작성 상태: done / partial / empty */
 function sectionState(r, i) {
@@ -20,6 +20,7 @@ function sectionState(r, i) {
     [all(r.approach) && steps.some((s) => (s.text || "").trim()), any(r.approach) || steps.some((s) => (s.text || "").trim())],
     [h.post1 || h.post2, any(notes.post1, notes.post2)],
     [h.out && h.in && all(r.outAt, r.inAt), h.out || h.in || any(r.outAt, r.inAt)],
+    [all(r.good, r.improve), any(r.good, r.improve)],
     [qas.some((x) => (x.q || "").trim()), false],
   ];
   const [done, partial] = rules[i];
@@ -28,9 +29,9 @@ function sectionState(r, i) {
 const doneCount = (r) => SECTIONS.filter((_, i) => sectionState(r, i) === "done").length;
 const STATUS_LABEL = { done: "완료", partial: "작성 중", empty: "미작성" };
 
-/* 제출·피드백 단계: draft(작성 중) → submitted(제출됨, 답변 대기) → reviewed(피드백 완료) */
+/* 제출·피드백 단계: draft(작성 중) → submitted(제출됨, 피드백 대기) → reviewed(피드백 완료) */
 const reviewState = (r) => (r.reviewedAt ? "reviewed" : r.submittedAt ? "submitted" : "draft");
-const REVIEW_LABEL = { draft: "작성 중", submitted: "제출됨 · 답변 대기", reviewed: "피드백 완료" };
+const REVIEW_LABEL = { draft: "작성 중", submitted: "제출됨 · 피드백 대기", reviewed: "피드백 완료" };
 const REVIEW_CLS = { draft: "", submitted: "warn", reviewed: "ok" };
-/* 교수님(명단의 교수님 이름으로 가입한 계정)과 관리자는 답변·피드백을 쓸 수 있다 */
+/* 교수님(명단의 교수님 이름으로 가입한 계정)과 관리자는 피드백을 쓸 수 있다 */
 const isProf = (u) => !!u && (PROFESSORS.includes(u.name) || u.role === "admin");
