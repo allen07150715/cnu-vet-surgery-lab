@@ -289,11 +289,12 @@ function trashAll_(name) {
 
 function putPhoto_(k, data) {
   if (!k || !data) return { ok: false, error: "photo" };
-  const m = String(data).match(/^data:(image\/[a-z+]+);base64,(.+)$/);
+  // 사진과 수술 플랜 파일(PPT·PDF 등)을 함께 받는다
+  const m = String(data).match(/^data:([\w.+-]+\/[\w.+-]+)?;base64,(.+)$/);
   if (!m) return { ok: false, error: "photo" };
   const name = safeName_(k);
   trashAll_(name);
-  folder_().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], name));
+  folder_().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1] || "application/octet-stream", name));
   return { ok: true };
 }
 

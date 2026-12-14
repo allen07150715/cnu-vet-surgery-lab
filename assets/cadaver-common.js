@@ -35,3 +35,5 @@ const REVIEW_LABEL = { draft: "작성 중", submitted: "제출됨 · 피드백 �
 const REVIEW_CLS = { draft: "", submitted: "warn", reviewed: "ok" };
 /* 교수님(명단의 교수님 이름으로 가입한 계정)과 관리자는 피드백을 쓸 수 있다 */
 const isProf = (u) => !!u && (PROFESSORS.includes(u.name) || u.role === "admin");
+/* 제출된 보고서를 홈 화면 노란 알림으로 받는 교수님 */
+const CADAVER_REVIEWERS = ["정재민", "이해범"];

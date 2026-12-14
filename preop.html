@@ -11,11 +11,26 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261214b">
-<script src="assets/app.js?v=261214b"></script>
-<script src="assets/preop-defaults.js?v=261214b"></script>
-<script src="assets/shared.js?v=261214b"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214c">
+<script src="assets/app.js?v=261214c"></script>
+<script src="assets/preop-defaults.js?v=261214c"></script>
+<script src="assets/photos.js?v=261214c"></script>
+<script src="assets/shared.js?v=261214c"></script>
 <style>
+  .plan-files { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+  .plan-files li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
+  .plan-ico { flex: none; width: 44px; height: 44px; border-radius: 8px; background: #fbe9e1; color: #b4472a; font-weight: 700; font-size: .78rem; display: grid; place-items: center; }
+  .plan-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .plan-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .plan-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
+  .plan-pic { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: #eef1f4; }
+  .plan-pic img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
+  .plan-ph { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted); font-size: .85rem; cursor: pointer; }
+  .plan-x { position: absolute; top: 4px; right: 4px; padding: 2px 7px; background: rgba(255,255,255,.9); }
+  .plan-drop { margin-top: 10px; border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; }
+  .plan-drop small { display: block; margin-top: 2px; }
+  .plan-card.drag { outline: 2px dashed var(--teal); outline-offset: -6px; }
+  .plan-busy { margin: 8px 0 0; }
   .inst-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; margin-top: 10px; }
   @media (max-width: 880px) { .inst-layout { grid-template-columns: 1fr; } .preset-panel { position: static !important; order: -1; } }
   .preset-panel { position: sticky; top: 12px; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
@@ -235,6 +250,7 @@ function fixDoor(it) {
 }
 function fixList(l) {
   l.inst ||= {}; l.ready ||= {}; l.preset ||= ""; l.chart ??= "";
+  l.plan ||= { note: "", files: [] };
   l.room ||= { items: [], done: false, preset: "" };
   l.room.items.forEach(fixDoor);
   if (OLD_POSITION[l.position]) l.position = OLD_POSITION[l.position];
@@ -254,7 +270,7 @@ function newList() {
     procedure: "", surgeon: "", attending: "", subAttending: "", anesthetist: "", side: "", site: "", position: "",
     clip: { regions: [], done: false, note: "" },
     graft: { type: "없음", harvest: [], ready: false, harvestClip: false, note: "" },
-    inst: {}, ready: {}, preset: "", room: { items: [], done: false, preset: "" },
+    inst: {}, ready: {}, preset: "", room: { items: [], done: false, preset: "" }, plan: { note: "", files: [] },
     confirms: S.confirmTemplate.map((label) => ({ id: uid(), label, done: false })), memo: "" };
 }
 
@@ -541,6 +557,8 @@ function renderForm() {
     </div>
   </div>
 
+  ${renderPlan(l)}
+
   ${renderRoom(l)}
 
   <div class="card">
@@ -585,7 +603,100 @@ function renderForm() {
   </div>`;
 }
 
-function render() { renderList(); renderForm(); }
+/* ---------- 수술 플랜: 메모 + 파일(PPT·PDF 등)·사진 ----------
+   파일 내용은 사진과 같은 저장소(이 기기 + 공유 드라이브)에 두고, 체크리스트에는 목록만 적는다 */
+const PLAN_MAX = 20 * 1024 * 1024;   // 한 파일 20MB 까지 (공유 저장소가 한 번에 받을 수 있는 크기)
+const PLAN_ACCEPT = "image/*,.ppt,.pptx,.pdf,.key,.doc,.docx,.xls,.xlsx,.hwp,.hwpx,.txt,.zip,.mp4,.mov";
+const planKey = (l, f) => `plan:${l.id}:${f.id}`;
+const planThumbs = {};   // 파일 id → 사진 미리보기 (dataURL)
+const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
+const fileIcon = (f) => {
+  const e = (f.name.split(".").pop() || "").toLowerCase();
+  return { ppt: "PPT", pptx: "PPT", key: "KEY", pdf: "PDF", doc: "DOC", docx: "DOC", xls: "XLS", xlsx: "XLS", hwp: "HWP", hwpx: "HWP", zip: "ZIP", mp4: "영상", mov: "영상", txt: "TXT" }[e] || "파일";
+};
+
+function renderPlan(l) {
+  const b = `lists.${l.id}`, files = l.plan.files, pics = files.filter((f) => f.img), docs = files.filter((f) => !f.img);
+  return `<div class="card plan-card" id="planCard">
+    <div class="row-between"><h3>수술 플랜</h3>
+      <div class="toolbar no-print">
+        <button class="small primary" data-act="planPick">파일·사진 올리기</button>
+        <button class="small only-touch" data-act="planPick" data-cap="1">카메라로 찍기</button>
+      </div></div>
+    <label class="field">플랜 메모<textarea rows="3" data-bind="${b}.plan.note" placeholder="예: 7 mm plate, 회전 각도 22°, 술 전 방사선 사진 참고">${esc(l.plan.note)}</textarea></label>
+    ${UI.planBusy ? `<p class="muted plan-busy">${esc(UI.planBusy)}</p>` : ""}
+    ${docs.length ? `<ul class="plan-files">${docs.map((f) => `<li>
+      <span class="plan-ico">${fileIcon(f)}</span>
+      <span class="plan-name"><b>${esc(f.name)}</b><small class="muted">${fmtSize(f.size || 0)}${f.who ? ` · ${esc(f.who)}` : ""}</small></span>
+      <button class="small no-print" data-act="planOpen" data-id="${f.id}">받기</button>
+      <button class="small link no-print" data-act="planDel" data-id="${f.id}">${ask(`plan:${f.id}`, "✕", "삭제?")}</button></li>`).join("")}</ul>` : ""}
+    ${pics.length ? `<div class="plan-pics">${pics.map((f) => `<div class="plan-pic">
+      ${planThumbs[f.id] ? `<img src="${planThumbs[f.id]}" alt="${esc(f.name)}" data-act="planOpen" data-id="${f.id}">` : `<div class="plan-ph" data-act="planOpen" data-id="${f.id}">불러오는 중…</div>`}
+      <button class="small plan-x no-print" data-act="planDel" data-id="${f.id}" title="삭제">${ask(`plan:${f.id}`, "✕", "삭제?")}</button></div>`).join("")}</div>` : ""}
+    ${files.length ? "" : `<div class="plan-drop no-print" data-act="planPick">PPT · PDF · 사진 파일을 여기에 끌어다 놓거나 눌러서 고르세요 <small>(여러 개 가능, 한 파일 20MB까지)</small></div>`}
+    <p class="print-only">${files.length ? `첨부: ${files.map((f) => esc(f.name)).join(", ")}` : ""}</p>
+  </div>`;
+}
+
+function readAsDataURL(file) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+}
+async function planUpload(fileList) {
+  const l = cur(), files = [...fileList];
+  if (!l || !files.length) return;
+  const big = files.filter((f) => f.size > PLAN_MAX);
+  let done = 0, fail = 0;
+  for (const file of files) {
+    if (file.size > PLAN_MAX) continue;
+    UI.planBusy = `올리는 중… ${done + fail + 1} / ${files.length - big.length} (${file.name})`; keepFocus(render);
+    try {
+      const img = file.type.startsWith("image/") && !/heic|heif/i.test(file.type);
+      const data = img ? await compressImage(file) : await readAsDataURL(file);
+      const f = { id: uid(), name: file.name || "파일", type: img ? "image/jpeg" : (file.type || "application/octet-stream"),
+        size: img ? Math.round(data.length * 0.75) : file.size, img, at: new Date().toISOString(), who: Shared.user?.name || "" };
+      await PhotoDB.set(planKey(l, f), data);
+      if (img) planThumbs[f.id] = data;
+      l.plan.files.push(f); done++;
+      Store.set("preop", S);
+    } catch (e) { fail++; }
+  }
+  UI.planBusy = "";
+  if (big.length) alert(`20MB가 넘는 파일은 올리지 못했습니다:\n${big.map((f) => `· ${f.name} (${fmtSize(f.size)})`).join("\n")}\n\nPPT는 PDF로 저장하거나 사진을 줄여서 올려 주세요.`);
+  if (fail) alert(`${fail}개 파일을 올리지 못했습니다. 다시 시도해 주세요.`);
+  save();
+}
+/* 사진 미리보기를 받아 온다 (다른 사람이 올린 사진은 공유 저장소에서) */
+async function loadPlanThumbs() {
+  const l = cur();
+  if (!l?.plan) return;
+  const need = l.plan.files.filter((f) => f.img && !planThumbs[f.id]);
+  if (!need.length) return;
+  await Promise.all(need.map(async (f) => { const d = await PhotoDB.get(planKey(l, f)); if (d) planThumbs[f.id] = d; }));
+  if (cur() === l && need.some((f) => planThumbs[f.id])) keepFocus(render);
+}
+function dataToBlob(data, type) {
+  const [head, b64] = data.split(",");
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], { type: type || head.slice(5).split(";")[0] });
+}
+function pickPlan(camera) {
+  const input = document.createElement("input");
+  input.type = "file"; input.multiple = !camera;
+  input.accept = camera ? "image/*" : PLAN_ACCEPT;
+  if (camera) input.setAttribute("capture", "environment");
+  input.onchange = () => planUpload(input.files);
+  input.click();
+}
+document.addEventListener("dragover", (e) => { const c = e.target.closest("#planCard"); if (c && e.dataTransfer.types.includes("Files")) { e.preventDefault(); c.classList.add("drag"); } });
+document.addEventListener("dragleave", (e) => { const c = e.target.closest("#planCard"); if (c && !c.contains(e.relatedTarget)) c.classList.remove("drag"); });
+document.addEventListener("drop", (e) => {
+  const c = e.target.closest("#planCard");
+  if (!c || !e.dataTransfer.files.length) return;
+  e.preventDefault(); c.classList.remove("drag"); planUpload(e.dataTransfer.files);
+});
+
+function render() { renderList(); renderForm(); loadPlanThumbs(); }
 
 function toggle(arr, v) { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); }
 const oIds = (l) => allItems().filter((i) => l.inst[i.id] === "O").map((i) => i.id);
@@ -666,12 +777,36 @@ bindActions({
   open(d) { S.selected = d.id; UI.undo = null; say(""); save(); },
   delList(d) {
     if (!armed(`list:${d.id}`)) return;
+    const gone = S.lists.find((l) => l.id === d.id);
+    (gone?.plan?.files || []).forEach((f) => PhotoDB.set(planKey(gone, f), null).catch(() => {}));
     S.lists = S.lists.filter((l) => l.id !== d.id);
     if (S.selected === d.id) S.selected = null;
     save();
   },
+  planPick(d) { pickPlan(!!d.cap); },
+  async planOpen(d) {
+    const l = cur(), f = l.plan.files.find((x) => x.id === d.id);
+    if (!f) return;
+    const win = f.img ? window.open("", "_blank") : null;   // 팝업 차단을 피하려고 누르자마자 창을 연다
+    UI.planBusy = `받는 중… ${f.name}`; keepFocus(render);
+    const data = await PhotoDB.get(planKey(l, f));
+    UI.planBusy = ""; keepFocus(render);
+    if (!data) { win?.close(); return alert("파일을 받지 못했습니다. 올린 사람의 기기에서 아직 올리는 중일 수 있습니다. 잠시 뒤 다시 눌러 주세요."); }
+    const url = URL.createObjectURL(dataToBlob(data, f.type));
+    if (win) { win.location.href = url; }
+    else { const a = document.createElement("a"); a.href = url; a.download = f.name; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  },
+  planDel(d) {
+    if (!armed(`plan:${d.id}`)) return;
+    const l = cur(), f = l.plan.files.find((x) => x.id === d.id);
+    if (!f) return;
+    PhotoDB.set(planKey(l, f), null).catch(() => {});
+    l.plan.files = l.plan.files.filter((x) => x.id !== d.id); delete planThumbs[d.id]; save();
+  },
   duplicate() {
     const c = structuredClone(cur());
+    c.plan = { note: "", files: [] };   // 수술 플랜 파일은 환자마다 다르므로 복사하지 않는다
     c.id = uid(); c.date = today(); c.chart = ""; c.animal = ""; c.breed = ""; c.weight = ""; c.age = ""; c.sex = ""; c.memo = "";
     c.clip.done = false; c.graft.ready = false; c.room.done = false; c.graft.harvestClip = false; c.ready = {};
     c.confirms.forEach((i) => { i.id = uid(); i.done = false; });
