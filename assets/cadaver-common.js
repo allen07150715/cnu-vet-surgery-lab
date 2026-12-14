@@ -33,7 +33,7 @@ const STATUS_LABEL = { done: "완료", partial: "작성 중", empty: "미작성"
 const reviewState = (r) => (r.reviewedAt ? "reviewed" : r.submittedAt ? "submitted" : "draft");
 const REVIEW_LABEL = { draft: "작성 중", submitted: "제출됨 · 피드백 대기", reviewed: "피드백 완료" };
 const REVIEW_CLS = { draft: "", submitted: "warn", reviewed: "ok" };
-/* 교수님(명단의 교수님 이름으로 가입한 계정)과 관리자는 피드백을 쓸 수 있다 */
-const isProf = (u) => !!u && (PROFESSORS.includes(u.name) || u.role === "admin");
-/* 제출된 보고서를 홈 화면 노란 알림으로 받는 교수님 */
-const CADAVER_REVIEWERS = ["정재민", "이해범"];
+/* 제출된 보고서를 홈 화면 노란 알림으로 받고 피드백을 쓰는 사람 */
+const CADAVER_REVIEWERS = ["정재민", "이해범", "성정현", "김영진"];
+/* 피드백을 쓸 수 있는 사람: 교수님(명단의 교수님 이름으로 가입한 계정), 위 담당자, 관리자 */
+const isProf = (u) => !!u && (PROFESSORS.includes(u.name) || CADAVER_REVIEWERS.includes(u.name) || u.role === "admin");

@@ -11,12 +11,24 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261214d">
-<script src="assets/app.js?v=261214d"></script>
-<script src="assets/preop-defaults.js?v=261214d"></script>
-<script src="assets/photos.js?v=261214d"></script>
-<script src="assets/shared.js?v=261214d"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214e">
+<script src="assets/app.js?v=261214e"></script>
+<script src="assets/preop-defaults.js?v=261214e"></script>
+<script src="assets/photos.js?v=261214e"></script>
+<script src="assets/shared.js?v=261214e"></script>
 <style>
+  .flow-card { border-left: 4px solid var(--amber); }
+  .flow-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 700px) { .flow-steps { grid-template-columns: 1fr; } }
+  .flow-step { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); }
+  .flow-step b { display: block; font-size: .9rem; }
+  .flow-step small { display: block; }
+  .flow-step.on { color: var(--text); }
+  .flow-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: .8rem; font-weight: 700; }
+  .flow-step.on .flow-dot { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .flow-foot { margin-top: 12px; gap: 10px; flex-wrap: wrap; }
+  #form.locked .lock-off { opacity: .45; pointer-events: none; }
+  #form.locked input:disabled, #form.locked select:disabled, #form.locked textarea:disabled { background: #f6f7f9; color: var(--text); }
   .plan-files { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
   .plan-files li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
   .plan-ico { flex: none; width: 44px; height: 44px; border-radius: 8px; background: #fbe9e1; color: #b4472a; font-weight: 700; font-size: .78rem; display: grid; place-items: center; }
@@ -265,6 +277,56 @@ const save = () => { Store.set("preop", S); keepFocus(render); };
 const cur = () => S.lists.find((l) => l.id === S.selected);
 const presetOf = (id) => S.presets.find((p) => p.id === id);
 
+/* ---------- 제출 → 검토(김영진·성정현) → 최종확인(정재민·이해범 교수님) ----------
+   작성 중: 누구나 고친다 → 제출: 검토자만 고친다 → 교수님께 제출: 교수님이 최종확인 → 최종확인: 잠김 */
+const ME = () => Shared.user;
+const isAdminU = () => ME()?.role === "admin";
+const isPreopReviewer = () => !Shared.on || PREOP_REVIEWERS.includes(ME()?.name) || isAdminU();
+const isPreopProf = () => !Shared.on || PREOP_PROFS.includes(ME()?.name) || isAdminU();
+const STAGE_LABEL = { draft: "작성 중", submitted: "제출됨 · 검토 대기", reviewed: "교수님 확인 대기", confirmed: "최종확인 완료" };
+const STAGE_CLS = { draft: "", submitted: "warn", reviewed: "warn", confirmed: "ok" };
+function canEditList(l) {
+  const st = preopStage(l);
+  if (st === "draft") return true;
+  if (st === "submitted") return isPreopReviewer();
+  return false;
+}
+const fmtTs = (iso) => { if (!iso) return ""; const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+/* 최종확인 알림을 이 기기에서 열어 봤다고 기억한다 (홈 노란 알림에서 빠진다) */
+function markPreopSeen(l) {
+  if (preopStage(l) !== "confirmed") return;
+  const seen = JSON.parse(localStorage.getItem("preop:seen") || "[]"), k = l.id + l.confirmedAt;
+  if (!seen.includes(k)) { seen.push(k); localStorage.setItem("preop:seen", JSON.stringify(seen.slice(-300))); }
+}
+function flowBar(l) {
+  const st = preopStage(l), me = ME()?.name || "";
+  const who = (n, t) => (n ? `${esc(n)} · ${fmtTs(t)}` : fmtTs(t));
+  const steps = [
+    ["제출", l.submittedAt, who(l.submittedBy, l.submittedAt)],
+    ["검토 (김영진·성정현)", l.reviewedAt, who(l.reviewedBy, l.reviewedAt)],
+    ["최종확인 (정재민·이해범 교수님)", l.confirmedAt, who(l.confirmedBy, l.confirmedAt)],
+  ];
+  let btns = "";
+  if (st === "draft") btns = `<button class="primary" data-act="flowSubmit">${ask(`fs:${l.id}`, "제출", "한 번 더 누르면 제출 (김영진·성정현에게 알림)")}</button>`;
+  if (st === "submitted") {
+    if (isPreopReviewer()) btns = `<button class="primary" data-act="flowReview">${ask(`fr:${l.id}`, "검토 완료 · 교수님께 제출", "한 번 더 누르면 정재민·이해범 교수님께 알림")}</button>`;
+    if (isPreopReviewer() || l.submittedBy === me) btns += ` <button class="small" data-act="flowBack" data-to="draft">${ask(`fb:${l.id}`, "제출 취소", "한 번 더 누르면 작성 중으로")}</button>`;
+  }
+  if (st === "reviewed") {
+    if (isPreopProf()) btns = `<button class="primary" data-act="flowConfirm">${ask(`fc:${l.id}`, "최종확인", "한 번 더 누르면 최종확인")}</button>`;
+    if (isPreopReviewer()) btns += ` <button class="small" data-act="flowBack" data-to="submitted">${ask(`fb:${l.id}`, "교수님 제출 취소", "한 번 더 누르면 검토 단계로")}</button>`;
+  }
+  if (st === "confirmed" && isPreopProf()) btns = `<button class="small" data-act="flowBack" data-to="reviewed">${ask(`fb:${l.id}`, "최종확인 취소", "한 번 더 누르면 최종확인을 취소")}</button>`;
+  const note = st === "draft" ? "작성을 마치면 제출을 누르세요. 김영진·성정현에게 알림이 갑니다."
+    : st === "submitted" ? (isPreopReviewer() ? "검토하며 고친 뒤 '검토 완료 · 교수님께 제출'을 누르세요." : "제출했습니다. 이제 김영진·성정현만 고칠 수 있습니다.")
+    : st === "reviewed" ? (isPreopProf() ? "내용을 확인하고 '최종확인'을 눌러 주세요." : "교수님 최종확인을 기다리고 있습니다. 지금은 고칠 수 없습니다.")
+    : "최종확인되었습니다. 주치의와 김영진·성정현에게 알림이 갔습니다.";
+  return `<div class="card flow-card no-print">
+    <div class="flow-steps">${steps.map(([t, at, w], i) => `<div class="flow-step ${at ? "on" : ""}"><span class="flow-dot">${at ? "✓" : i + 1}</span><div><b>${t}</b><small>${at ? w : ""}</small></div></div>`).join("")}</div>
+    <div class="row-between flow-foot"><span class="muted">${note}</span><div class="toolbar">${btns}</div></div>
+  </div>`;
+}
+
 function newList() {
   return { id: uid(), date: today(), chart: "", animal: "", species: "개", breed: "", weight: "", age: "", sex: "",
     procedure: "", surgeon: "", attending: "", subAttending: "", anesthetist: "", side: "", site: "", position: "",
@@ -319,12 +381,13 @@ function renderList() {
   }
   const sorted = [...S.lists].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   box.innerHTML = `<h2>체크리스트 목록</h2><div style="overflow-x:auto"><table>
-    <tr><th>수술일</th><th>환자</th><th>수술명</th><th>집도의</th><th>주치의</th><th style="width:160px">준비 상태</th><th></th></tr>
+    <tr><th>수술일</th><th>환자</th><th>수술명</th><th>집도의</th><th>주치의</th><th style="width:160px">준비 상태</th><th>제출</th><th></th></tr>
     ${sorted.map((l) => { const p = progress(l); return `
       <tr class="clickable ${l.id === S.selected ? "selected" : ""}" data-act="open" data-id="${l.id}">
         <td>${esc(l.date)}</td><td>${l.chart ? `<span class="badge">${esc(l.chart)}</span> ` : ""}${esc(l.animal) || (l.chart ? "" : "-")} <span class="muted">${esc(l.species)} ${esc(l.breed)}</span></td>
         <td>${esc(l.procedure) || "-"}</td><td>${esc(l.surgeon) || "-"}</td><td>${esc(l.attending) || "-"}</td>
         <td>${bar(p.frac, p.done < p.total)}<span class="muted">${p.done} / ${p.total}</span></td>
+        <td><span class="badge ${STAGE_CLS[preopStage(l)]}">${STAGE_LABEL[preopStage(l)]}</span></td>
         <td><button class="link" data-act="delList" data-id="${l.id}" title="삭제">${ask(`list:${l.id}`, "✕", "삭제?")}</button></td></tr>`; }).join("")}
   </table></div>`;
 }
@@ -504,6 +567,7 @@ function renderForm() {
   const box = document.getElementById("form");
   const l = cur();
   if (!l) { box.innerHTML = ""; return; }
+  markPreopSeen(l);
   const p = progress(l);
   const b = `lists.${l.id}`;
   box.innerHTML = `
@@ -519,6 +583,8 @@ function renderForm() {
     </div>
     ${bar(p.frac, p.done < p.total)}
   </div>
+
+  ${flowBar(l)}
 
   <div class="grid-2">
     <div class="card">
@@ -696,7 +762,31 @@ document.addEventListener("drop", (e) => {
   e.preventDefault(); c.classList.remove("drag"); planUpload(e.dataTransfer.files);
 });
 
-function render() { renderList(); renderForm(); loadPlanThumbs(); }
+function render() { renderList(); renderForm(); lockForm(); loadPlanThumbs(); }
+
+/* 고칠 수 없는 단계에서는 입력칸을 막는다 (보기·인쇄·파일 받기는 된다) */
+const LOCK_OK = ["print", "duplicate", "planOpen", "flowSubmit", "flowReview", "flowConfirm", "flowBack", "show", "open", "matrix"];
+function lockForm() {
+  const box = document.getElementById("form"), l = cur();
+  const locked = !!l && !canEditList(l);
+  box.classList.toggle("locked", locked);
+  if (!locked) return;
+  UI.roomSel = null;
+  box.querySelectorAll("input, select, textarea").forEach((el) => (el.disabled = true));
+  box.querySelectorAll("[data-act]").forEach((el) => { if (!LOCK_OK.includes(el.dataset.act)) el.classList.add("lock-off"); });
+}
+const lockedNow = () => { const l = cur(); return !!l && !canEditList(l); };
+["click", "pointerdown", "change", "input", "drop", "keydown"].forEach((t) => document.addEventListener(t, (e) => {
+  if (!lockedNow()) return;
+  if (t === "keydown" && /^Arrow/.test(e.key) && UI.roomSel) { e.stopImmediatePropagation(); return; }   // 배치도 장비 옮기기
+  if (!e.target.closest?.("#form")) return;
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (t === "click" && (!act || LOCK_OK.includes(act))) return;
+  if (t === "keydown" && !e.target.closest("input, textarea, select")) return;
+  if ((t === "pointerdown") && !e.target.closest("#room, [data-act]")) return;
+  if (act && LOCK_OK.includes(act)) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+}, true));
 
 function toggle(arr, v) { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); }
 const oIds = (l) => allItems().filter((i) => l.inst[i.id] === "O").map((i) => i.id);
@@ -776,11 +866,37 @@ bindActions({
   newList() { const l = newList(); S.lists.push(l); S.selected = l.id; UI.undo = null; save(); },
   open(d) { S.selected = d.id; UI.undo = null; say(""); save(); },
   delList(d) {
+    const tgt = S.lists.find((l) => l.id === d.id);
+    if (tgt && preopStage(tgt) !== "draft" && !isPreopReviewer()) { say("제출한 체크리스트는 김영진·성정현만 지울 수 있습니다.", true); keepFocus(render); return; }
     if (!armed(`list:${d.id}`)) return;
     const gone = S.lists.find((l) => l.id === d.id);
     (gone?.plan?.files || []).forEach((f) => PhotoDB.set(planKey(gone, f), null).catch(() => {}));
     S.lists = S.lists.filter((l) => l.id !== d.id);
     if (S.selected === d.id) S.selected = null;
+    save();
+  },
+  flowSubmit() {
+    const l = cur(); if (!l || preopStage(l) !== "draft" || !armed(`fs:${l.id}`)) return;
+    l.submittedAt = new Date().toISOString(); l.submittedBy = ME()?.name || ""; save();
+  },
+  flowReview() {
+    const l = cur(); if (!l || preopStage(l) !== "submitted" || !isPreopReviewer() || !armed(`fr:${l.id}`)) return;
+    l.reviewedAt = new Date().toISOString(); l.reviewedBy = ME()?.name || ""; save();
+  },
+  flowConfirm() {
+    const l = cur(); if (!l || preopStage(l) !== "reviewed" || !isPreopProf() || !armed(`fc:${l.id}`)) return;
+    l.confirmedAt = new Date().toISOString(); l.confirmedBy = ME()?.name || ""; save();
+  },
+  flowBack(d) {
+    const l = cur(); if (!l || !armed(`fb:${l.id}`)) return;
+    const st = preopStage(l), me = ME()?.name || "";
+    const ok = (st === "submitted" && d.to === "draft" && (isPreopReviewer() || l.submittedBy === me))
+      || (st === "reviewed" && d.to === "submitted" && isPreopReviewer())
+      || (st === "confirmed" && d.to === "reviewed" && isPreopProf());
+    if (!ok) return;
+    if (d.to === "draft") { delete l.submittedAt; delete l.submittedBy; }
+    if (d.to === "submitted") { delete l.reviewedAt; delete l.reviewedBy; }
+    if (d.to === "reviewed") { delete l.confirmedAt; delete l.confirmedBy; }
     save();
   },
   planPick(d) { pickPlan(!!d.cap); },
@@ -807,6 +923,7 @@ bindActions({
   duplicate() {
     const c = structuredClone(cur());
     c.plan = { note: "", files: [] };   // 수술 플랜 파일은 환자마다 다르므로 복사하지 않는다
+    ["submittedAt", "submittedBy", "reviewedAt", "reviewedBy", "confirmedAt", "confirmedBy"].forEach((k) => delete c[k]);
     c.id = uid(); c.date = today(); c.chart = ""; c.animal = ""; c.breed = ""; c.weight = ""; c.age = ""; c.sex = ""; c.memo = "";
     c.clip.done = false; c.graft.ready = false; c.room.done = false; c.graft.harvestClip = false; c.ready = {};
     c.confirms.forEach((i) => { i.id = uid(); i.done = false; });
@@ -1030,7 +1147,13 @@ addEventListener("storage", (e) => {
   migrate(); S.roomPresets ||= []; S.lists.forEach(fixList); S.roomPresets.forEach((p) => (p.items || []).forEach(fixDoor));
   if (!UI.drag) keepFocus(render);   // 장비를 끌고 있으면 놓을 때 다시 그린다
 });
-document.addEventListener("DOMContentLoaded", () => { localStorage.setItem("lab:preop", JSON.stringify(S)); render(); });
+document.addEventListener("DOMContentLoaded", () => {
+  /* 홈의 노란 알림에서 들어오면 그 체크리스트를 연다 */
+  const open = new URLSearchParams(location.search).get("open");
+  if (open && S.lists.some((l) => l.id === open)) S.selected = open;
+  if (open) history.replaceState(null, "", "preop.html");
+  localStorage.setItem("lab:preop", JSON.stringify(S)); render();
+});
 /* 아무도 아직 저장하지 않았으면 기본 기구 목록·프리셋을 저장해 모두가 같은 목록을 쓰게 한다 */
 Shared.afterSync(() => { if (!localStorage.getItem("lab:preop")) Store.set("preop", S); });
 </script>

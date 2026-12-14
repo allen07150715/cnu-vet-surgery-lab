@@ -57,6 +57,11 @@ const NAV = [
   ["oxygen.html", "산소 교체"],
 ];
 
+/* 수술 전 체크리스트: 제출 → 검토자(PREOP_REVIEWERS) → 최종확인 교수님(PREOP_PROFS) */
+const PREOP_REVIEWERS = ["김영진", "성정현"];
+const PREOP_PROFS = ["정재민", "이해범"];
+const preopStage = (l) => (l.confirmedAt ? "confirmed" : l.reviewedAt ? "reviewed" : l.submittedAt ? "submitted" : "draft");
+
 /* 교수님 계정에서는 대학원생 당번·물품 메뉴를 감춘다 (주소로 직접 열면 보인다) */
 const PROF_HIDDEN = ["gaedang.html", "todang.html", "ward.html", "oxygen.html"];
 function profView() {

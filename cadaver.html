@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261214d">
-<script src="assets/app.js?v=261214d"></script>
-<script src="assets/cadaver-common.js?v=261214d"></script>
-<script src="assets/photos.js?v=261214d"></script>
-<script src="assets/shared.js?v=261214d"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214e">
+<script src="assets/app.js?v=261214e"></script>
+<script src="assets/cadaver-common.js?v=261214e"></script>
+<script src="assets/photos.js?v=261214e"></script>
+<script src="assets/shared.js?v=261214e"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -292,7 +292,7 @@ function renderEditor() {
   </section>
 
   <section class="card sec" id="sec6">${secHead(r, 5)}
-    <p class="muted" style="margin:0 0 8px">실습하면서 궁금했던 점을 적어 주세요. 제출하면 교수님이 보고 피드백을 남겨 주십니다.</p>
+    <p class="muted" style="margin:0 0 8px">실습하면서 궁금했던 점을 적어 주세요. 제출하면 교수님과 담당 선배가 보고 피드백을 남겨 줍니다.</p>
     <table class="qa"><tr><th style="width:40px">No.</th><th>질문</th><th style="width:40px"></th></tr>
       ${r.qa.map((x, i) => `<tr><td><b>${i + 1}</b></td>
         <td><textarea data-bind="${b}.qa.${x.id}.q" placeholder="질문">${esc(x.q)}</textarea></td>
@@ -358,7 +358,7 @@ function reportHTML(r, ph) {
       <tr><th style="width:50px">No.</th><th>질문</th>${oldAns ? "<th>답변</th>" : ""}</tr>
       ${(qas.length ? qas : [{ q: "", a: "" }]).map((x, i) => `<tr><td>${i + 1}</td><td>${v(x.q)}</td>${oldAns ? `<td>${v(x.a)}</td>` : ""}</tr>`).join("")}
     </table>
-    ${showFb ? `<h2>7. 교수님 피드백</h2>
+    ${showFb ? `<h2>7. 피드백</h2>
     <div class="box">${v(r.feedback)}</div>
     ${r.reviewedAt ? `<p class="doc-sign">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)}</p>` : ""}` : ""}
   </div>`;
@@ -376,7 +376,7 @@ function reportText(r) {
     "4. 반출 / 반납", `반출일시: ${t(fmtDT(r.outAt))}`, `반납일시: ${t(fmtDT(r.inAt))}`, "",
     "5. 느낀점", `잘된 점: ${t(r.good)}`, `어려웠던 점 / 다음에 개선할 점: ${t(r.improve)}`, "",
     "6. 궁금한 점", ...r.qa.filter((x) => x.q.trim()).map((x, i) => `  ${i + 1}. ${x.q.trim()}${(x.a || "").trim() ? `\n     답변: ${x.a.trim()}` : ""}`),
-    ...(reviewState(r) === "reviewed" ? ["", "7. 교수님 피드백", t(r.feedback)] : []),
+    ...(reviewState(r) === "reviewed" ? ["", "7. 피드백", t(r.feedback)] : []),
   ];
   return lines.join("\n");
 }
@@ -407,14 +407,14 @@ function reviewPanel(r) {
   if (!PROF()) {
     return `<div class="card review-card no-print">
       ${rs === "submitted" ? `<h3 style="margin:0 0 4px">제출했습니다</h3>
-        <p class="muted" style="margin:0 0 10px">교수님이 피드백을 남기시면 아래 보고서 맨 끝에 나타납니다.</p>
+        <p class="muted" style="margin:0 0 10px">피드백이 달리면 아래 보고서 맨 끝에 나타납니다.</p>
         <button class="small" data-act="unsubmit">${ask(`unsubmit:${r.id}`, "제출 취소하고 고치기", "한 번 더 누르면 제출을 취소합니다")}</button>`
-      : `${markSeen(r)}<h3 style="margin:0 0 4px">교수님 피드백이 도착했습니다</h3>
-        <p class="muted" style="margin:0">${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} · 아래 보고서 맨 끝의 '교수님 피드백'을 확인하세요.</p>`}
+      : `${markSeen(r)}<h3 style="margin:0 0 4px">피드백이 도착했습니다</h3>
+        <p class="muted" style="margin:0">${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} · 아래 보고서 맨 끝의 '7. 피드백'을 확인하세요.</p>`}
     </div>`;
   }
   return `<div class="card review-card no-print">
-    <div class="row-between"><h3 style="margin:0">교수님 피드백</h3>
+    <div class="row-between"><h3 style="margin:0">피드백 작성</h3>
       <span class="badge ${REVIEW_CLS[rs]}">${REVIEW_LABEL[rs]}</span></div>
     <p class="muted" style="margin:4px 0 12px">${esc(r.trainee) || "학생"} · ${fmtTs(r.submittedAt)} 제출. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>
     ${qas.length ? `<div class="ans-q"><b>학생 질문</b><ol style="margin:4px 0 0;padding-left:20px">${qas.map((x) => `<li>${esc(x.q).replace(/\n/g, "<br>")}</li>`).join("")}</ol></div>` : ""}
@@ -543,7 +543,7 @@ bindActions({
   },
   review() {
     const r = cur(); if (!r || !PROF()) return;
-    r.reviewedAt = new Date().toISOString(); r.reviewer = ME()?.name || "교수님"; save();
+    r.reviewedAt = new Date().toISOString(); r.reviewer = ME()?.name || "담당자"; save();
   },
   returnReport() {
     const r = cur(); if (!r || !PROF() || !armed(`return:${r.id}`)) return;

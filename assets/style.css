@@ -178,3 +178,4 @@ fieldset.plain[disabled] button.link, fieldset.plain[disabled] button.small:not(
 [hidden] { display: none !important; }
 .install-card { margin-top: 20px; border-left: 4px solid var(--teal); }
 .alert-card { border-left: 4px solid var(--amber); background: var(--amber-soft); }
+.alert-group + .alert-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,.08); }
