@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261214f">
-<script src="assets/app.js?v=261214f"></script>
-<script src="assets/cadaver-common.js?v=261214f"></script>
-<script src="assets/photos.js?v=261214f"></script>
-<script src="assets/shared.js?v=261214f"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214g">
+<script src="assets/app.js?v=261214g"></script>
+<script src="assets/cadaver-common.js?v=261214g"></script>
+<script src="assets/photos.js?v=261214g"></script>
+<script src="assets/shared.js?v=261214g"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -131,6 +131,10 @@ const qa = () => ({ id: uid(), q: "", a: "" });
 const ME = () => Shared.user;
 const PROF = () => !Shared.on || isProf(ME());   // 공유 저장소 없이 쓰면 누구나 답변 칸을 쓸 수 있다
 const locked = (r) => reviewState(r) !== "draft";   // 제출한 뒤에는 학생 화면에서 고칠 수 없다
+/* 담당자가 다른 사람의 제출 전 보고서를 열면: 고치지 않고 보면서 먼저 피드백을 쓸 수 있다 */
+const reviewDraft = (r) => !!r && Shared.on && PROF() && reviewState(r) === "draft" && !!(r.trainee || "").trim() && r.trainee.trim() !== (ME()?.name || "");
+const ADMIN = () => ME()?.role === "admin";
+const viewOnly = (r) => locked(r) || reviewDraft(r);
 
 function newReport(trainee = "") {
   const m = rosterStudents().find((s) => s.name === trainee);
@@ -175,7 +179,9 @@ function renderHero() {
     <h1>카데바 실습 보고서</h1>
     <p>${r ? "Canine Cadaver Training Report · 작성한 뒤 미리보기로 확인하고 파일로 저장하거나 인쇄하세요."
       : "보고서는 실습용 반출 기록에서 '보고서 쓰기'를 눌러 시작합니다. 실습자·날짜·카데바 번호·술기·기구 사진이 미리 채워집니다."}</p>
-    ${r && locked(r) ? `<div class="hero-row"><span class="badge ${REVIEW_CLS[reviewState(r)]}" style="font-size:.95rem;padding:5px 12px">${REVIEW_LABEL[reviewState(r)]}</span>
+    ${r && reviewDraft(r) ? `<div class="hero-row"><span class="badge" style="font-size:.95rem;padding:5px 12px">작성 중 · 아직 제출 전</span>
+      <span class="hero-count">${doneCount(r)} / ${SECTIONS.length} 칸 작성</span></div>`
+    : r && locked(r) ? `<div class="hero-row"><span class="badge ${REVIEW_CLS[reviewState(r)]}" style="font-size:.95rem;padding:5px 12px">${REVIEW_LABEL[reviewState(r)]}</span>
       <span class="hero-count">${reviewState(r) === "reviewed" ? `${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} 피드백` : `${fmtTs(r.submittedAt)} 제출`}</span></div>`
     : r ? `<div class="hero-row">
       <div class="seg"><button class="${S.mode === "edit" ? "on" : ""}" data-act="mode" data-m="edit">작성</button><button class="${S.mode === "preview" ? "on" : ""}" data-act="mode" data-m="preview">미리보기</button></div>
@@ -214,7 +220,7 @@ function renderList() {
 
 function renderNav() {
   const r = cur();
-  document.getElementById("secNav").innerHTML = r && S.mode === "edit" && !locked(r) ? SECTIONS.map((t, i) => {
+  document.getElementById("secNav").innerHTML = r && S.mode === "edit" && !viewOnly(r) ? SECTIONS.map((t, i) => {
     const st = sectionState(r, i);
     return `<a href="#sec${i + 1}" class="${st === "done" ? "done" : ""}"><span class="dot">${st === "done" ? "✓" : ""}</span>${i + 1}. ${t}</a>`;
   }).join("") : "";
@@ -241,7 +247,7 @@ function photoBox(slot, label) {
 function renderEditor() {
   const box = document.getElementById("editor");
   const r = cur();
-  if (!r || S.mode !== "edit" || locked(r)) { box.innerHTML = ""; return; }
+  if (!r || S.mode !== "edit" || viewOnly(r)) { box.innerHTML = ""; return; }
   const b = `reports.${r.id}`;
   box.innerHTML = `
   <section class="card sec" id="sec1">${secHead(r, 0)}
@@ -318,7 +324,7 @@ const fmtTs = (iso) => { if (!iso) return ""; const d = new Date(iso); return `$
 
 function reportHTML(r, ph) {
   /* 교수님 피드백: 학생 화면에서는 피드백 완료 뒤에, 교수님 화면에서는 제출된 뒤부터 보인다 */
-  const showFb = reviewState(r) === "reviewed" || (PROF() && locked(r));
+  const showFb = reviewState(r) === "reviewed" || (PROF() && viewOnly(r));
   /* 예전 양식에서 학생이 직접 적은 답변이 있으면 그 칸만 남긴다 */
   const oldAns = (r.qa || []).some((x) => (x.a || "").trim());
   const steps = r.steps.filter((s) => s.text.trim());
@@ -384,10 +390,9 @@ function reportText(r) {
 function renderPreview() {
   const box = document.getElementById("preview");
   const r = cur();
-  if (!r || (S.mode !== "preview" && !locked(r))) { box.innerHTML = ""; return; }
-  const rs = reviewState(r);
-  box.innerHTML = `${locked(r) ? reviewPanel(r) : ""}<div class="preview-toolbar">
-      ${locked(r) ? "" : `<button data-act="mode" data-m="edit">← 계속 작성</button>`}
+  if (!r || (S.mode !== "preview" && !viewOnly(r))) { box.innerHTML = ""; return; }
+  box.innerHTML = `${viewOnly(r) ? reviewPanel(r) : ""}<div class="preview-toolbar">
+      ${viewOnly(r) ? "" : `<button data-act="mode" data-m="edit">← 계속 작성</button>`}
       <button data-act="copyText">텍스트 복사</button>
       <button data-act="print">인쇄 / PDF</button>
       <button class="primary" data-act="saveFile">보고서 파일 저장 (.html)</button>
@@ -406,7 +411,7 @@ function reviewPanel(r) {
   const qas = r.qa.filter((x) => (x.q || "").trim());
   if (!PROF()) {
     return `<div class="card review-card no-print">
-      ${rs === "submitted" ? `<h3 style="margin:0 0 4px">제출했습니다</h3>
+      ${rs === "submitted" ? `<h3 style="margin:0 0 4px">${r.submittedFor ? `${esc(r.submittedBy)}님이 대신 제출했습니다` : "제출했습니다"}</h3>
         <p class="muted" style="margin:0 0 10px">피드백이 달리면 아래 보고서 맨 끝에 나타납니다.</p>
         <button class="small" data-act="unsubmit">${ask(`unsubmit:${r.id}`, "제출 취소하고 고치기", "한 번 더 누르면 제출을 취소합니다")}</button>`
       : `${markSeen(r)}<h3 style="margin:0 0 4px">피드백이 도착했습니다</h3>
@@ -416,11 +421,15 @@ function reviewPanel(r) {
   return `<div class="card review-card no-print">
     <div class="row-between"><h3 style="margin:0">피드백 작성</h3>
       <span class="badge ${REVIEW_CLS[rs]}">${REVIEW_LABEL[rs]}</span></div>
-    <p class="muted" style="margin:4px 0 12px">${esc(r.trainee) || "학생"} · ${fmtTs(r.submittedAt)} 제출. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>
+    ${rs === "draft" ? `<p class="muted" style="margin:4px 0 12px"><b>${esc(r.trainee) || "학생"}</b>이(가) 아직 제출하지 않은 보고서입니다 (${doneCount(r)} / ${SECTIONS.length} 칸 작성).
+      먼저 피드백을 남길 수 있습니다. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>
+      ${ADMIN() ? `<div class="toolbar" style="margin:0 0 10px"><button class="small" data-act="submitFor">${ask(`submitFor:${r.id}`, "학생 대신 제출하기 (관리자)", "한 번 더 누르면 대신 제출합니다")}</button>
+        <span class="muted" style="font-size:.85rem">제출하면 담당자에게 노란 알림이 갑니다</span></div>` : ""}`
+    : `<p class="muted" style="margin:4px 0 12px">${esc(r.trainee) || "학생"} · ${fmtTs(r.submittedAt)} ${r.submittedFor ? `${esc(r.submittedBy)} 대신 제출` : "제출"}. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>`}
     ${qas.length ? `<div class="ans-q"><b>학생 질문</b><ol style="margin:4px 0 0;padding-left:20px">${qas.map((x) => `<li>${esc(x.q).replace(/\n/g, "<br>")}</li>`).join("")}</ol></div>` : ""}
     <label class="field" style="margin-top:10px">피드백 <span class="muted" style="font-weight:normal">(질문에 대한 답도 여기에 적어 주세요)</span><textarea style="min-height:140px" data-bind="${b}.feedback" placeholder="실습 전반에 대한 피드백">${esc(r.feedback)}</textarea></label>
     <div class="toolbar" style="margin-top:10px;justify-content:flex-end">
-      <button class="small" data-act="returnReport">${ask(`return:${r.id}`, "학생에게 돌려보내기", "한 번 더 누르면 학생이 다시 고칠 수 있습니다")}</button>
+      ${rs === "draft" ? "" : `<button class="small" data-act="returnReport">${ask(`return:${r.id}`, "학생에게 돌려보내기", "한 번 더 누르면 학생이 다시 고칠 수 있습니다")}</button>`}
       ${rs === "reviewed" ? `<span class="muted" style="font-size:.85rem">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)} 완료 · 고친 내용도 바로 보입니다</span>`
         : `<button class="primary" data-act="review">피드백 완료</button>`}
     </div>
@@ -534,20 +543,28 @@ bindActions({
     const r = cur(); if (!r || locked(r)) return;
     if (doneCount(r) < SECTIONS.length && !armed(`submit:${r.id}`)) return;
     r.submittedAt = new Date().toISOString(); r.submittedBy = ME()?.name || r.trainee || "";
-    delete r.reviewedAt;
+    delete r.reviewedAt; delete r.submittedFor;
     S.mode = "preview"; save(); window.scrollTo(0, 0);
   },
   unsubmit() {
     const r = cur(); if (!r || reviewState(r) !== "submitted" || !armed(`unsubmit:${r.id}`)) return;
-    delete r.submittedAt; S.mode = "edit"; save();
+    delete r.submittedAt; delete r.submittedFor; S.mode = "edit"; save();
+  },
+  /* 관리자가 학생 대신 제출 */
+  submitFor() {
+    const r = cur(); if (!r || !ADMIN() || reviewState(r) !== "draft" || !armed(`submitFor:${r.id}`)) return;
+    r.submittedAt = new Date().toISOString(); r.submittedBy = ME()?.name || "관리자"; r.submittedFor = true;
+    delete r.reviewedAt; save();
   },
   review() {
     const r = cur(); if (!r || !PROF()) return;
-    r.reviewedAt = new Date().toISOString(); r.reviewer = ME()?.name || "담당자"; save();
+    r.reviewedAt = new Date().toISOString(); r.reviewer = ME()?.name || "담당자";
+    if (!r.submittedAt) r.submittedAt = r.reviewedAt;   // 제출 전 보고서에 먼저 피드백한 경우
+    save();
   },
   returnReport() {
     const r = cur(); if (!r || !PROF() || !armed(`return:${r.id}`)) return;
-    delete r.submittedAt; delete r.reviewedAt; save();
+    delete r.submittedAt; delete r.reviewedAt; delete r.submittedFor; save();
   },
   qaDel(d) { const r = cur(); r.qa = r.qa.filter((x) => x.id !== d.id); if (!r.qa.length) r.qa.push(qa()); save(); },
   shoot(d) { pickPhoto(d.slot, !!d.cap); },
@@ -616,6 +633,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   /* 카데바 실습 현황에서 '보기'로 들어오면 그 보고서를 미리보기로 연다 */
   const view = new URLSearchParams(location.search).get("view");
   if (view && S.reports.some((r) => r.id === view)) { S.selected = view; S.mode = "preview"; Store.set("cadaver", S); }
+  /* 홈의 '아직 제출하지 않은 보고서' 알림에서 들어오면 작성 화면으로 연다 */
+  const edit = new URLSearchParams(location.search).get("edit");
+  if (edit && S.reports.some((r) => r.id === edit)) { S.selected = edit; S.mode = "edit"; Store.set("cadaver", S); }
+  if (view || edit) history.replaceState(null, "", "cadaver.html");
   if (!cur() && S.reports.length) S.selected = [...S.reports].sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0].id;
   render();
   loadPhotos();
