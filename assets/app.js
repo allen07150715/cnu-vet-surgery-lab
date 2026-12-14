@@ -57,7 +57,16 @@ const NAV = [
   ["oxygen.html", "산소 교체"],
 ];
 
+/* 교수님 계정에서는 대학원생 당번·물품 메뉴를 감춘다 (주소로 직접 열면 보인다) */
+const PROF_HIDDEN = ["gaedang.html", "todang.html", "ward.html", "oxygen.html"];
+function profView() {
+  try { const u = JSON.parse(localStorage.getItem("labsync:user") || "null"); return !!u && PROFESSORS.includes(u.name); }
+  catch (e) { return false; }
+}
+
 function renderChrome() {
+  const hide = profView() ? PROF_HIDDEN : [];
+  document.querySelectorAll("a.tool-card").forEach((a) => { if (hide.includes(a.getAttribute("href"))) a.hidden = true; });
   const here = location.pathname.split("/").pop() || "index.html";
   /* 카데바 실습 보고서는 실습용 반출 기록에서 들어가는 페이지라 그 메뉴를 켠다 */
   const on = here === "cadaver.html" ? "checkout.html" : here;
@@ -65,7 +74,7 @@ function renderChrome() {
   header.className = "site-header";
   header.innerHTML = `<div class="inner">
       <a class="brand" href="index.html">${LAB.name}<small>${LAB.sub}</small></a>
-      <nav class="site-nav">${NAV.map(([href, label]) =>
+      <nav class="site-nav">${NAV.filter(([href]) => !hide.includes(href)).map(([href, label]) =>
         `<a href="${href}" class="${href === on ? "active" : ""}">${label}</a>`).join("")}</nav>
     </div>`;
   document.body.prepend(header);
