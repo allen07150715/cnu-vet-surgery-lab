@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>수술 전 체크리스트</title>
-<link rel="stylesheet" href="assets/style.css?v=261214e">
-<script src="assets/app.js?v=261214e"></script>
-<script src="assets/preop-defaults.js?v=261214e"></script>
-<script src="assets/photos.js?v=261214e"></script>
-<script src="assets/shared.js?v=261214e"></script>
+<link rel="stylesheet" href="assets/style.css?v=261214f">
+<script src="assets/app.js?v=261214f"></script>
+<script src="assets/preop-defaults.js?v=261214f"></script>
+<script src="assets/photos.js?v=261214f"></script>
+<script src="assets/shared.js?v=261214f"></script>
 <style>
   .flow-card { border-left: 4px solid var(--amber); }
   .flow-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -671,11 +671,13 @@ function renderForm() {
 
 /* ---------- 수술 플랜: 메모 + 파일(PPT·PDF 등)·사진 ----------
    파일 내용은 사진과 같은 저장소(이 기기 + 공유 드라이브)에 두고, 체크리스트에는 목록만 적는다 */
-const PLAN_MAX = 20 * 1024 * 1024;   // 한 파일 20MB 까지 (공유 저장소가 한 번에 받을 수 있는 크기)
+const PLAN_MAX = 20 * 1024 * 1024;   // 이 크기까지는 사진처럼 한 번에 올린다 (이 기기에도 보관)
+const BIG_MAX = 10 * 1024 * 1024 * 1024;   // 그보다 큰 파일은 10GB 까지 드라이브에 조각으로 바로 올린다
+const BIG_UP = 32 * 1024 * 1024, BIG_DOWN = 20 * 1024 * 1024;   // 올리기 조각(256KB 배수) / 받기 조각
 const PLAN_ACCEPT = "image/*,.ppt,.pptx,.pdf,.key,.doc,.docx,.xls,.xlsx,.hwp,.hwpx,.txt,.zip,.mp4,.mov";
 const planKey = (l, f) => `plan:${l.id}:${f.id}`;
 const planThumbs = {};   // 파일 id → 사진 미리보기 (dataURL)
-const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
+const fmtSize = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)}GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 const fileIcon = (f) => {
   const e = (f.name.split(".").pop() || "").toLowerCase();
   return { ppt: "PPT", pptx: "PPT", key: "KEY", pdf: "PDF", doc: "DOC", docx: "DOC", xls: "XLS", xlsx: "XLS", hwp: "HWP", hwpx: "HWP", zip: "ZIP", mp4: "영상", mov: "영상", txt: "TXT" }[e] || "파일";
@@ -694,12 +696,12 @@ function renderPlan(l) {
     ${docs.length ? `<ul class="plan-files">${docs.map((f) => `<li>
       <span class="plan-ico">${fileIcon(f)}</span>
       <span class="plan-name"><b>${esc(f.name)}</b><small class="muted">${fmtSize(f.size || 0)}${f.who ? ` · ${esc(f.who)}` : ""}</small></span>
-      <button class="small no-print" data-act="planOpen" data-id="${f.id}">받기</button>
+      <button class="small no-print" data-act="planOpen" data-id="${f.id}" ${UI.planBusy ? "disabled" : ""}>받기</button>
       <button class="small link no-print" data-act="planDel" data-id="${f.id}">${ask(`plan:${f.id}`, "✕", "삭제?")}</button></li>`).join("")}</ul>` : ""}
     ${pics.length ? `<div class="plan-pics">${pics.map((f) => `<div class="plan-pic">
       ${planThumbs[f.id] ? `<img src="${planThumbs[f.id]}" alt="${esc(f.name)}" data-act="planOpen" data-id="${f.id}">` : `<div class="plan-ph" data-act="planOpen" data-id="${f.id}">불러오는 중…</div>`}
       <button class="small plan-x no-print" data-act="planDel" data-id="${f.id}" title="삭제">${ask(`plan:${f.id}`, "✕", "삭제?")}</button></div>`).join("")}</div>` : ""}
-    ${files.length ? "" : `<div class="plan-drop no-print" data-act="planPick">PPT · PDF · 사진 파일을 여기에 끌어다 놓거나 눌러서 고르세요 <small>(여러 개 가능, 한 파일 20MB까지)</small></div>`}
+    ${files.length ? "" : `<div class="plan-drop no-print" data-act="planPick">PPT · PDF · 사진 파일을 여기에 끌어다 놓거나 눌러서 고르세요 <small>(여러 개 가능, 한 파일 10GB까지)</small></div>`}
     <p class="print-only">${files.length ? `첨부: ${files.map((f) => esc(f.name)).join(", ")}` : ""}</p>
   </div>`;
 }
@@ -710,27 +712,95 @@ function readAsDataURL(file) {
 async function planUpload(fileList) {
   const l = cur(), files = [...fileList];
   if (!l || !files.length) return;
-  const big = files.filter((f) => f.size > PLAN_MAX);
+  if (UI.planBusy) return alert("다른 파일을 올리거나 받는 중입니다. 끝난 뒤에 다시 해 주세요.");
+  const big = files.filter((f) => f.size > BIG_MAX);
   let done = 0, fail = 0;
-  for (const file of files) {
-    if (file.size > PLAN_MAX) continue;
-    UI.planBusy = `올리는 중… ${done + fail + 1} / ${files.length - big.length} (${file.name})`; keepFocus(render);
+  const todo = files.filter((f) => f.size <= BIG_MAX);
+  for (const file of todo) {
+    const n = `${done + fail + 1} / ${todo.length}`;
+    UI.planBusy = `올리는 중… ${n} (${file.name})`; keepFocus(render);
     try {
       const img = file.type.startsWith("image/") && !/heic|heif/i.test(file.type);
-      const data = img ? await compressImage(file) : await readAsDataURL(file);
       const f = { id: uid(), name: file.name || "파일", type: img ? "image/jpeg" : (file.type || "application/octet-stream"),
-        size: img ? Math.round(data.length * 0.75) : file.size, img, at: new Date().toISOString(), who: Shared.user?.name || "" };
-      await PhotoDB.set(planKey(l, f), data);
-      if (img) planThumbs[f.id] = data;
-      l.plan.files.push(f); done++;
+        size: file.size, img, at: new Date().toISOString(), who: Shared.user?.name || "" };
+      if (!img && file.size > PLAN_MAX) {
+        if (!Shared.on || !Shared.ready) throw new Error("큰 파일은 공유 저장소에 연결된 뒤에 올릴 수 있습니다.");
+        f.big = true;
+        await bigUpload(planKey(l, f), file, (p) => { UI.planBusy = `큰 파일 올리는 중… ${n} ${file.name} · ${Math.floor(p * 100)}% (${fmtSize(file.size * p)} / ${fmtSize(file.size)}) · 이 창을 닫지 마세요`; keepFocus(render); });
+      } else {
+        const data = img ? await compressImage(file) : await readAsDataURL(file);
+        if (img) f.size = Math.round(data.length * 0.75);
+        await PhotoDB.set(planKey(l, f), data);
+        if (img) planThumbs[f.id] = data;
+      }
+      const L = S.lists.find((x) => x.id === l.id) || l;   // 올리는 동안 다른 사람이 고쳤을 수 있다
+      (L.plan ||= { note: "", files: [] }).files.push(f); done++;
       Store.set("preop", S);
-    } catch (e) { fail++; }
+    } catch (e) { fail++; console.warn(e); }
   }
   UI.planBusy = "";
-  if (big.length) alert(`20MB가 넘는 파일은 올리지 못했습니다:\n${big.map((f) => `· ${f.name} (${fmtSize(f.size)})`).join("\n")}\n\nPPT는 PDF로 저장하거나 사진을 줄여서 올려 주세요.`);
-  if (fail) alert(`${fail}개 파일을 올리지 못했습니다. 다시 시도해 주세요.`);
+  if (big.length) alert(`10GB가 넘는 파일은 올리지 못했습니다:\n${big.map((f) => `· ${f.name} (${fmtSize(f.size)})`).join("\n")}`);
+  if (fail) alert(`${fail}개 파일을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.`);
   save();
 }
+/* 큰 파일: 서버에서 드라이브 업로드 주소를 받아, 브라우저가 조각씩 바로 올린다. 끊기면 이어서 올린다. */
+async function bigUpload(k, file, onProgress) {
+  const size = file.size;
+  const { url } = await Shared.call({ op: "bigStart", k, size, type: file.type || "application/octet-stream", origin: location.origin });
+  let pos = 0, tries = 0;
+  const nextFrom = (res) => { const m = /bytes=0-(\d+)/.exec(res.headers.get("Range") || ""); return m ? Number(m[1]) + 1 : 0; };
+  while (pos < size) {
+    const end = Math.min(pos + BIG_UP, size);
+    try {
+      const res = await fetch(url, { method: "PUT", headers: { "Content-Range": `bytes ${pos}-${end - 1}/${size}` }, body: file.slice(pos, end) });
+      if (res.status === 200 || res.status === 201) { pos = size; break; }
+      if (res.status === 308) { pos = nextFrom(res) || end; tries = 0; onProgress(pos / size); continue; }
+      if (res.status === 404 || res.status === 410) throw new Error("업로드가 만료되었습니다. 다시 올려 주세요.");
+      throw new Error(`드라이브 응답 ${res.status}`);
+    } catch (e) {
+      if (/만료/.test(e.message) || ++tries > 8) throw e;
+      await new Promise((r) => setTimeout(r, Math.min(30000, 1000 * 2 ** tries)));
+      try {   // 어디까지 올라갔는지 물어보고 거기서부터 잇는다
+        const st = await fetch(url, { method: "PUT", headers: { "Content-Range": `bytes */${size}` } });
+        if (st.status === 200 || st.status === 201) { pos = size; break; }
+        if (st.status === 308) pos = nextFrom(st);
+      } catch (e2) {}
+    }
+  }
+  const r = await Shared.call({ op: "bigDone", k });
+  if (Number(r.size) !== size) throw new Error("올린 파일 크기가 맞지 않습니다.");
+  onProgress(1);
+}
+/* 큰 파일 받기: 서버가 조각씩 읽어 준다. 가능하면 파일에 바로 쓰고(Chrome·Edge), 아니면 모아서 내려받는다. */
+async function bigDownload(k, f, handle) {
+  const parts = Math.ceil(f.size / BIG_DOWN), blobs = new Array(parts);
+  const writable = handle ? await handle.createWritable() : null;
+  let next = 0, got = 0;
+  const worker = async () => {
+    while (next < parts) {
+      const i = next++;
+      let r, tries = 0;
+      for (;;) {
+        try { r = await Shared.call({ op: "bigGet", k, start: i * BIG_DOWN, len: BIG_DOWN }); break; }
+        catch (e) { if (++tries > 5) throw e; await new Promise((res) => setTimeout(res, 1500 * tries)); }
+      }
+      const bin = atob(r.data), u = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) u[j] = bin.charCodeAt(j);
+      if (writable) await writable.write({ type: "write", position: i * BIG_DOWN, data: u });
+      else blobs[i] = new Blob([u]);
+      got++;
+      UI.planBusy = `받는 중… ${f.name} · ${Math.floor((got / parts) * 100)}% (${fmtSize(Math.min(got * BIG_DOWN, f.size))} / ${fmtSize(f.size)}) · 이 창을 닫지 마세요`;
+      keepFocus(render);
+    }
+  };
+  try { await Promise.all([worker(), worker(), worker()]); }
+  catch (e) { if (writable) await writable.abort().catch(() => {}); throw e; }
+  if (writable) { await writable.close(); return; }
+  const url = URL.createObjectURL(new Blob(blobs, { type: f.type || "application/octet-stream" }));
+  const a = document.createElement("a"); a.href = url; a.download = f.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+addEventListener("beforeunload", (e) => { if (UI.planBusy) { e.preventDefault(); e.returnValue = ""; } });
 /* 사진 미리보기를 받아 온다 (다른 사람이 올린 사진은 공유 저장소에서) */
 async function loadPlanThumbs() {
   const l = cur();
@@ -902,7 +972,19 @@ bindActions({
   planPick(d) { pickPlan(!!d.cap); },
   async planOpen(d) {
     const l = cur(), f = l.plan.files.find((x) => x.id === d.id);
-    if (!f) return;
+    if (!f || UI.planBusy) return;
+    if (f.big) {
+      let handle = null;
+      if (window.showSaveFilePicker) {   // 누르자마자 저장 위치를 물어야 한다 (브라우저 규칙)
+        try { handle = await showSaveFilePicker({ suggestedName: f.name }); }
+        catch (e) { if (e.name === "AbortError") return; }
+      } else if (f.size > 2 * 1024 * 1024 * 1024 && !confirm(`${fmtSize(f.size)} 파일입니다. 이 브라우저에서는 다 받은 뒤 한 번에 저장되어 메모리가 많이 필요합니다. 컴퓨터의 Chrome·Edge에서 받는 것을 권합니다. 계속할까요?`)) return;
+      UI.planBusy = `받는 중… ${f.name}`; keepFocus(render);
+      try { await bigDownload(planKey(l, f), f, handle); }
+      catch (e) { alert("파일을 받지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요."); }
+      UI.planBusy = ""; keepFocus(render);
+      return;
+    }
     const win = f.img ? window.open("", "_blank") : null;   // 팝업 차단을 피하려고 누르자마자 창을 연다
     UI.planBusy = `받는 중… ${f.name}`; keepFocus(render);
     const data = await PhotoDB.get(planKey(l, f));
@@ -914,7 +996,7 @@ bindActions({
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   },
   planDel(d) {
-    if (!armed(`plan:${d.id}`)) return;
+    if (UI.planBusy || !armed(`plan:${d.id}`)) return;
     const l = cur(), f = l.plan.files.find((x) => x.id === d.id);
     if (!f) return;
     PhotoDB.set(planKey(l, f), null).catch(() => {});

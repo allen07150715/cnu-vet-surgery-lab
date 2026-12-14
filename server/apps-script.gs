@@ -47,6 +47,9 @@ function route_(req) {
   if (op === "putPhoto") return putPhoto_(req.k, req.data);
   if (op === "getPhoto") return getPhoto_(req.k);
   if (op === "delPhoto") return delPhoto_(req.k);
+  if (op === "bigStart") return bigStart_(req);
+  if (op === "bigDone") return bigDone_(req.k);
+  if (op === "bigGet") return bigGet_(req.k, req.start, req.len);
   if (op === "ping") return { ok: true, rev: currentRev_(), user: pub_(me) };
   // 관리자만
   if (me.role !== "admin") return { ok: false, error: "admin" };
@@ -303,6 +306,65 @@ function getPhoto_(k) {
   if (!it.hasNext()) return { ok: true, data: null };
   const blob = it.next().getBlob();
   return { ok: true, data: "data:" + blob.getContentType() + ";base64," + Utilities.base64Encode(blob.getBytes()) };
+}
+
+// ---------- 큰 파일 (수술 플랜, 한 파일 10GB 까지) ----------
+// 브라우저가 드라이브에 직접 조각으로 올리고(재개 가능 업로드), 받을 때는 이 서버가 조각씩 읽어 준다.
+// 처음 넣을 때 편집기에서 authorizeBigFiles 를 한 번 실행해 외부 요청 권한을 승인해야 한다.
+const BIG_MAX = 10 * 1024 * 1024 * 1024;
+const BIG_PART = 20 * 1024 * 1024;
+function bigStart_(req) {
+  const size = Number(req.size) || 0;
+  if (!req.k || size <= 0 || size > BIG_MAX) return { ok: false, error: "size" };
+  const name = safeName_(req.k);
+  trashAll_(name);
+  const res = UrlFetchApp.fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size", {
+    method: "post",
+    contentType: "application/json; charset=UTF-8",
+    headers: {
+      Authorization: "Bearer " + ScriptApp.getOAuthToken(),
+      "X-Upload-Content-Type": String(req.type || "application/octet-stream"),
+      "X-Upload-Content-Length": String(size),
+      Origin: String(req.origin || ""),
+    },
+    payload: JSON.stringify({ name: name, parents: [folder_().getId()] }),
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) return { ok: false, error: "drive", message: res.getContentText().slice(0, 300) };
+  const h = res.getAllHeaders();
+  return { ok: true, url: h.Location || h.location };
+}
+function bigFile_(k) {
+  const it = folder_().getFilesByName(safeName_(k));
+  return it.hasNext() ? it.next() : null;
+}
+function bigDone_(k) {
+  const f = bigFile_(k);
+  return f ? { ok: true, size: f.getSize() } : { ok: false, error: "nofile" };
+}
+function bigGet_(k, start, len) {
+  const f = bigFile_(k);
+  if (!f) return { ok: false, error: "nofile" };
+  const size = f.getSize();
+  start = Math.max(0, Number(start) || 0);
+  const end = Math.min(start + Math.min(Number(len) || BIG_PART, BIG_PART), size) - 1;
+  if (end < start) return { ok: true, data: "", size: size };
+  const res = UrlFetchApp.fetch("https://www.googleapis.com/drive/v3/files/" + f.getId() + "?alt=media", {
+    headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken(), Range: "bytes=" + start + "-" + end },
+    muteHttpExceptions: true,
+  });
+  const code = res.getResponseCode();
+  if (code !== 206 && code !== 200) return { ok: false, error: "drive" };
+  return { ok: true, data: Utilities.base64Encode(res.getContent()), size: size };
+}
+// 편집기에서 한 번 실행: 외부 요청 권한 승인 + 드라이브 남은 용량 확인
+function authorizeBigFiles() {
+  const res = UrlFetchApp.fetch("https://www.googleapis.com/drive/v3/about?fields=storageQuota", {
+    headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
+  });
+  const q = JSON.parse(res.getContentText()).storageQuota;
+  const gb = function (n) { return n ? (Number(n) / 1073741824).toFixed(1) + "GB" : "무제한"; };
+  Logger.log("드라이브 용량: 전체 " + gb(q.limit) + ", 사용 " + gb(q.usage));
 }
 
 function delPhoto_(k) {
