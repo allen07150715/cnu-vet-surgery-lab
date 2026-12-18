@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="충남수의외과학 자료실">
+<meta property="og:description" content="졸업생 자료실입니다. 회원으로 등록한 Google 계정으로 열립니다.">
+<title>충남수의외과학 자료실</title>
+<!-- 충남수의외과학 자료실(구글 사이트)로 보내는 이동용 페이지.
+     카카오톡 같은 앱 안의 브라우저는 크롬의 Google 로그인을 쓰지 못해 회원이 아닌 것처럼 보이므로,
+     그런 브라우저에서 열리면 크롬(안 되면 기본 브라우저)으로 넘긴다. 짧은 링크: https://is.gd/cnuvetjaryo -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #f8fafc; color: #1f2937; }
+  .box { max-width: 440px; margin: 48px auto; padding: 28px 22px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; text-align: center; }
+  h1 { font-size: 19px; margin: 0 0 10px; }
+  p { font-size: 14px; line-height: 1.65; color: #4b5563; margin: 0 0 14px; }
+  .btn { display: block; width: 100%; padding: 13px; margin: 10px 0 0; border-radius: 10px; font-size: 15px; font-weight: 700; text-decoration: none; }
+  .main { background: #1d3557; color: #fff; }
+  .sub { background: #fff; color: #1d3557; border: 1px solid #cbd5e1; }
+  .hint { font-size: 12.5px; color: #6b7280; margin-top: 16px; line-height: 1.6; }
+  #inapp { display: none; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>충남수의외과학 자료실</h1>
+  <div id="go"><p>자료실로 이동하는 중입니다…</p></div>
+  <div id="inapp">
+    <p>카카오톡 안에서는 Google 로그인이 이어지지 않아<br>회원이어도 자료를 볼 수 없습니다.<br><b>크롬에서 열어 주세요.</b></p>
+    <a class="btn main" id="chrome" href="#">크롬으로 열기</a>
+    <a class="btn sub" id="other" href="#">다른 브라우저로 열기</a>
+    <div class="hint">버튼이 안 되면 오른쪽 위 메뉴(⋮ 또는 …)에서<br>'다른 브라우저로 열기'를 눌러 주세요.</div>
+  </div>
+  <a class="btn sub" id="here" href="https://sites.google.com/view/cnuvetsurg">그냥 여기서 열기</a>
+</div>
+<script>
+(function () {
+  var T = "https://sites.google.com/view/cnuvetsurg";
+  var ua = navigator.userAgent || "";
+  var android = /Android/i.test(ua);
+  var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var kakao = /KAKAOTALK/i.test(ua);
+  // 카카오톡 말고도 앱 안 브라우저(네이버, 인스타그램, 페이스북, 라인, 밴드, 안드로이드 웹뷰)
+  var inapp = kakao || /NAVER\(inapp|Instagram|FBAN|FBAV|FB_IAB|Line\/|BAND\/|; wv\)/i.test(ua);
+  var hostPath = T.replace(/^https:\/\//, "");
+  var chrome = android ? "intent://" + hostPath + "#Intent;scheme=https;package=com.android.chrome;end"
+             : ios ? "googlechromes://" + hostPath : T;
+  var other = kakao ? "kakaotalk://web/openExternal?url=" + encodeURIComponent(T)
+            : /Line\//i.test(ua) ? T + (T.indexOf("?") < 0 ? "?" : "&") + "openExternalBrowser=1"
+            : android ? "intent://" + hostPath + "#Intent;scheme=https;end" : T;
+
+  if (!inapp) { location.replace(T); return; }
+
+  document.getElementById("go").style.display = "none";
+  document.getElementById("inapp").style.display = "block";
+  document.getElementById("chrome").href = chrome;
+  document.getElementById("other").href = other;
+
+  // 바로 크롬을 열어 보고, 1.5초 뒤에도 이 화면에 그대로 있으면(크롬이 없거나 막힘) 다른 브라우저로 연다.
+  location.href = chrome;
+  setTimeout(function () { if (!document.hidden && other !== T) location.href = other; }, 1500);
+})();
+</script>
+</body>
+</html>
