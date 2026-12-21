@@ -51,6 +51,8 @@ const NAV = [
   ["preop.html", "수술 전 체크리스트"],
   ["checkout.html", "실습용 반출"],
   ["cadaver-summary.html", "실습 현황"],
+  /* 바깥 사이트는 새 탭으로 연다 (연구실 홈페이지는 그대로 열어 둔다) */
+  ["https://vet-surg-123.github.io/My-vet-journals/", "저널 검색", "ext"],
   ["gaedang.html", "개당"],
   ["todang.html", "토당"],
   ["ward.html", "입원 물품"],
@@ -79,8 +81,8 @@ function renderChrome() {
   header.className = "site-header";
   header.innerHTML = `<div class="inner">
       <a class="brand" href="index.html">${LAB.name}<small>${LAB.sub}</small></a>
-      <nav class="site-nav">${NAV.filter(([href]) => !hide.includes(href)).map(([href, label]) =>
-        `<a href="${href}" class="${href === on ? "active" : ""}">${label}</a>`).join("")}</nav>
+      <nav class="site-nav">${NAV.filter(([href]) => !hide.includes(href)).map(([href, label, ext]) =>
+        `<a href="${href}" class="${href === on ? "active" : ""}"${ext ? ' target="_blank" rel="noopener"' : ""}>${label}</a>`).join("")}</nav>
     </div>`;
   document.body.prepend(header);
   const footer = document.createElement("footer");
