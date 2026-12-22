@@ -10,6 +10,7 @@ const SHARED_SPEC = {
   grad: { lists: ["students"], docs: ["settings"] },
   preop: { lists: ["lists", "presets", "roomPresets"], docs: ["catalog", "confirmTemplate"] },
   cadaver: { lists: ["reports"], docs: [] },
+  cadfb: { lists: ["items"], docs: [] },   // 카데바 보고서 피드백
   checkout: { lists: ["entries"], docs: [] },
   dang: { lists: ["shots", "notices"], docs: [] },
   todang: { lists: ["shots", "notices"], docs: [] },
@@ -23,6 +24,7 @@ const Shared = (() => {
   const META = "labsync:meta", TOK = "labsync:tok", USER = "labsync:user";
   localStorage.removeItem("labsync:pw");   // 예전 공용 비밀번호 방식에서 남은 값
   const POLL_MS = 15000;
+  const STORES = Object.keys(SHARED_SPEC).join(",");
   let meta = readMeta();
   let pushTimer = null, busy = false, again = false, status = "ok", lastErr = "";
   let synced = false;
@@ -31,9 +33,13 @@ const Shared = (() => {
   function readMeta() {
     try {
       const m = JSON.parse(localStorage.getItem(META) || "null");
-      if (m && m.url === url) return m;
+      if (m && m.url === url) {
+        /* 함께 쓰는 부분이 새로 생기면, 예전 화면이 모르고 지나친 기록까지 처음부터 다시 받는다 */
+        if (m.stores !== STORES) { m.stores = STORES; m.rev = 0; }
+        return m;
+      }
     } catch (e) {}
-    return { url, rev: 0, snap: {}, ready: false };
+    return { url, rev: 0, snap: {}, ready: false, stores: STORES };
   }
   const saveMeta = () => localStorage.setItem(META, JSON.stringify(meta));
   const tok = () => localStorage.getItem(TOK) || "";
@@ -159,7 +165,7 @@ const Shared = (() => {
       });
       localStorage.setItem("lab:" + store, JSON.stringify(next));
     });
-    meta = { url, rev: data.rev, snap, ready: true };
+    meta = { url, rev: data.rev, snap, ready: true, stores: STORES };
     saveMeta();
     await push();   // 공유 저장소에 아직 없던 부분(처음 쓰는 페이지)은 내 것을 올린다
   }

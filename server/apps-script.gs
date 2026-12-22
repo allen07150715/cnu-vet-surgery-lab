@@ -230,6 +230,16 @@ function gradAllowed_(me, it, cur) {
   if (nameOf(it.v) !== me.name) return false;
   return !cur || cur.del || nameOf(cur.v) === me.name;
 }
+// 카데바 피드백: 피드백 담당자만 자기 이름으로 쓰고, 고치고 지우는 것은 쓴 사람과 관리자만 할 수 있다
+// (이름은 assets/cadaver-common.js 의 CADAVER_REVIEWERS 와 같게)
+const FB_REVIEWERS = ["정성목", "김대현", "이해범", "정재민", "성정현", "윤종필", "배승표", "김영진", "남중현"];
+function fbAllowed_(me, it, cur) {
+  if (it.k.indexOf("cadfb/") !== 0 || me.role === "admin") return true;
+  const byOf = function (v) { try { return String(JSON.parse(v).by || ""); } catch (e) { return null; } };
+  const had = cur && !cur.del;
+  if (had && byOf(cur.v) !== me.name) return false;
+  return it.del ? true : FB_REVIEWERS.indexOf(me.name) >= 0 && byOf(it.v) === me.name;
+}
 function readRow_(sh, row) {
   const r = sh.getRange(row, 1, 1, Math.max(4, sh.getLastColumn())).getValues()[0];
   return r[2] ? { del: true } : { v: String(r.slice(3).join("")).replace(/^~/, "") };
@@ -252,9 +262,9 @@ function push_(me, items) {
     const denied = [];
     items.forEach(function (it) {
       if (!it || !it.k) return;
-      const watch = it.k.indexOf("cadaver/reports/") === 0 || it.k.indexOf("preop/lists/") === 0;
+      const watch = it.k.indexOf("cadaver/reports/") === 0 || it.k.indexOf("preop/lists/") === 0 || it.k.indexOf("cadfb/items/") === 0;
       const cur = rowOf[it.k] && (watch || it.k.indexOf("grad/") === 0) ? readRow_(sh, rowOf[it.k]) : null;
-      if (!gradAllowed_(me, it, cur)) {
+      if (!gradAllowed_(me, it, cur) || !fbAllowed_(me, it, cur)) {
         denied.push(cur && !cur.del ? { k: it.k, v: cur.v } : { k: it.k, del: true });
         return;
       }
@@ -272,7 +282,12 @@ function push_(me, items) {
       const range = sh.getRange(row, 1, 1, width);
       range.setNumberFormat("@");
       range.setValues([vals]);
-      if (watch && !it.del) { try { events = events.concat(pushEvents_(it.k, cur && !cur.del ? cur.v : "", it.v)); } catch (e) {} }
+      if (watch && !it.del) {
+        try {
+          const rowVal = function (k) { const r = rowOf[k] ? readRow_(sh, rowOf[k]) : null; return r && !r.del ? r.v : ""; };
+          events = events.concat(pushEvents_(it.k, cur && !cur.del ? cur.v : "", it.v, rowVal));
+        } catch (e) {}
+      }
     });
     props.setProperty("REV", String(rev));
     CacheService.getScriptCache().put("REV", String(rev), 21600);
@@ -281,7 +296,12 @@ function push_(me, items) {
     lock.releaseLock();
   }
   // 휴대폰 알림은 저장이 끝난 뒤에 보낸다 (실패해도 저장에는 영향 없음)
+  // 첫 피드백은 보고서와 피드백 기록이 함께 바뀌므로 같은 알림은 한 번만 보낸다
+  const sent = {};
   events.forEach(function (ev) {
+    const id = ev[1] + "|" + ev[3];
+    if (sent[id]) return;
+    sent[id] = true;
     try { pushSend_(ev[0], ev[1], ev[2], ev[3], me.name); } catch (e) { console.warn("push", e); }
   });
   return out;
@@ -449,7 +469,15 @@ function pushSend_(names, title, body, url, exceptName) {
   return res.map(function (r) { return r.getResponseCode(); });
 }
 // 저장된 기록이 바뀐 것을 보고 누구에게 알릴지 정한다 (홈 화면 노란 알림과 같은 규칙)
-function pushEvents_(k, oldV, newV) {
+function pushEvents_(k, oldV, newV, rowVal) {
+  if (k.indexOf("cadfb/items/") === 0) {   // 새 피드백 → 보고서를 쓴 학생에게 (고친 것은 알리지 않는다)
+    if (oldV) return [];
+    const f = JSON.parse(newV), v = rowVal("cadaver/reports/" + f.report);
+    if (!v) return [];
+    const r = JSON.parse(v);
+    return [[[r.trainee], "카데바 보고서에 피드백이 도착했습니다", [f.by, r.trainee, r.date, r.procedure].filter(Boolean).join(" · "),
+      "cadaver.html?view=" + encodeURIComponent(r.id || "")]];
+  }
   if (k.indexOf("cadaver/reports/") !== 0 && k.indexOf("preop/lists/") !== 0) return [];
   let o = {}, n = {};
   try { o = oldV ? JSON.parse(oldV) : {}; } catch (e) {}

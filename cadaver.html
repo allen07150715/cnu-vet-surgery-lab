@@ -11,11 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>카데바 실습 보고서</title>
-<link rel="stylesheet" href="assets/style.css?v=261221a">
-<script src="assets/app.js?v=261221a"></script>
-<script src="assets/cadaver-common.js?v=261221a"></script>
-<script src="assets/photos.js?v=261221a"></script>
-<script src="assets/shared.js?v=261221a"></script>
+<link rel="stylesheet" href="assets/style.css?v=261222a">
+<script src="assets/app.js?v=261222a"></script>
+<script src="assets/cadaver-common.js?v=261222a"></script>
+<script src="assets/photos.js?v=261222a"></script>
+<script src="assets/shared.js?v=261222a"></script>
 <style>
   .cad-hero { background: #1e5656; color: #fff; border-radius: var(--radius); padding: 28px 30px 22px; margin-bottom: 16px; }
   .cad-hero h1 { font-size: 2rem; margin-bottom: 4px; }
@@ -95,6 +95,13 @@
   .report-doc .doc-sign { text-align: right; color: #6b7785; font-size: .85rem; margin: 6px 0 0; }
   .report-doc .box { border: 1px solid #d5dce3; padding: 10px 12px; min-height: 40px; font-size: .9rem; }
 
+  .fb-list { margin-top: 12px; }
+  .fb-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #fff; font-size: .92rem; }
+  .fb-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; }
+  .fb-head .muted { font-size: .82rem; }
+  .fb-act { margin-left: auto; display: flex; gap: 10px; font-size: .84rem; }
+  .fb-item textarea { width: 100%; }
+
   @media print {
     .cad-hero, .sec-nav, #listCard, .preview-toolbar, #editor { display: none !important; }
     .report-doc { border: none; padding: 0; max-width: none; }
@@ -123,6 +130,7 @@ const CAMERA = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stro
 const CADAVER_DEFAULT = { reports: [], selected: null, who: "", mode: "edit" };
 let S = Store.get("cadaver", CADAVER_DEFAULT);
 if (S.mode !== "preview") S.mode = "edit";
+let FB = Store.get("cadfb", FB_DEFAULT);   // 피드백 (보고서와 따로 저장)
 let photos = {};            // 지금 열린 보고서의 사진 (slot → dataURL)
 const save = () => { Store.set("cadaver", S); keepFocus(render); };
 const cur = () => S.reports.find((r) => r.id === S.selected);
@@ -133,6 +141,15 @@ const PROF = () => !Shared.on || isProf(ME());   // 공유 저장소 없이 쓰�
 const locked = (r) => reviewState(r) !== "draft";   // 제출한 뒤에는 학생 화면에서 고칠 수 없다
 /* 담당자가 다른 사람의 제출 전 보고서를 열면: 고치지 않고 보면서 먼저 피드백을 쓸 수 있다 */
 const reviewDraft = (r) => !!r && Shared.on && PROF() && reviewState(r) === "draft" && !!(r.trainee || "").trim() && r.trainee.trim() !== (ME()?.name || "");
+/* 이 보고서에 피드백을 쓸 수 있는지 (자기 보고서에는 쓰지 않고 학생 화면으로 본다) */
+const canReview = (r) => PROF() && !(Shared.on && (r.trainee || "").trim() === (ME()?.name || ""));
+const fbs = (r) => fbOf(r, FB.items);
+const fbAt = (r) => lastFbAt(r, FB.items);
+const canEditFb = (x) => !Shared.on || ADMIN() || (!!x.by && x.by === ME()?.name);   // 쓴 사람과 관리자만 고치고 지운다
+const fbNames = (r) => {
+  const n = [...new Set(fbs(r).map((x) => x.by).filter(Boolean))];
+  return n.length > 2 ? `${n[0]} 외 ${n.length - 1}명` : n.join(", ") || r.reviewer || "교수님";
+};
 const ADMIN = () => ME()?.role === "admin";
 const viewOnly = (r) => locked(r) || reviewDraft(r);
 
@@ -182,7 +199,7 @@ function renderHero() {
     ${r && reviewDraft(r) ? `<div class="hero-row"><span class="badge" style="font-size:.95rem;padding:5px 12px">작성 중 · 아직 제출 전</span>
       <span class="hero-count">${doneCount(r)} / ${SECTIONS.length} 칸 작성</span></div>`
     : r && locked(r) ? `<div class="hero-row"><span class="badge ${REVIEW_CLS[reviewState(r)]}" style="font-size:.95rem;padding:5px 12px">${REVIEW_LABEL[reviewState(r)]}</span>
-      <span class="hero-count">${reviewState(r) === "reviewed" ? `${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} 피드백` : `${fmtTs(r.submittedAt)} 제출`}</span></div>`
+      <span class="hero-count">${reviewState(r) === "reviewed" ? `${esc(fbNames(r))} · ${fmtTs(fbAt(r))} 피드백${fbs(r).length > 1 ? ` ${fbs(r).length}건` : ""}` : `${fmtTs(r.submittedAt)} 제출`}</span></div>`
     : r ? `<div class="hero-row">
       <div class="seg"><button class="${S.mode === "edit" ? "on" : ""}" data-act="mode" data-m="edit">작성</button><button class="${S.mode === "preview" ? "on" : ""}" data-act="mode" data-m="preview">미리보기</button></div>
       <div class="hero-bar"><span style="width:${(n / SECTIONS.length) * 100}%"></span></div>
@@ -323,8 +340,8 @@ const img = (src) => (src ? `<img src="${src}">` : "사진 없음");
 const fmtTs = (iso) => { if (!iso) return ""; const d = new Date(iso); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 function reportHTML(r, ph) {
-  /* 교수님 피드백: 학생 화면에서는 피드백 완료 뒤에, 교수님 화면에서는 제출된 뒤부터 보인다 */
-  const showFb = reviewState(r) === "reviewed" || (PROF() && viewOnly(r));
+  /* 등록된 피드백은 누구에게나 쓴 순서대로 모두 보인다 */
+  const list = fbs(r), showFb = reviewState(r) === "reviewed" || list.length > 0;
   /* 예전 양식에서 학생이 직접 적은 답변이 있으면 그 칸만 남긴다 */
   const oldAns = (r.qa || []).some((x) => (x.a || "").trim());
   const steps = r.steps.filter((s) => s.text.trim());
@@ -365,8 +382,8 @@ function reportHTML(r, ph) {
       ${(qas.length ? qas : [{ q: "", a: "" }]).map((x, i) => `<tr><td>${i + 1}</td><td>${v(x.q)}</td>${oldAns ? `<td>${v(x.a)}</td>` : ""}</tr>`).join("")}
     </table>
     ${showFb ? `<h2>7. 피드백</h2>
-    <div class="box">${v(r.feedback)}</div>
-    ${r.reviewedAt ? `<p class="doc-sign">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)}</p>` : ""}` : ""}
+    ${list.length ? list.map((x) => `<div class="box">${v(x.text)}</div>
+    <p class="doc-sign">${esc(x.by || "")} · ${fmtTs(x.at)}</p>`).join("") : `<div class="box">${v("")}</div>`}` : ""}
   </div>`;
 }
 
@@ -382,7 +399,7 @@ function reportText(r) {
     "4. 반출 / 반납", `반출일시: ${t(fmtDT(r.outAt))}`, `반납일시: ${t(fmtDT(r.inAt))}`, "",
     "5. 느낀점", `잘된 점: ${t(r.good)}`, `어려웠던 점 / 다음에 개선할 점: ${t(r.improve)}`, "",
     "6. 궁금한 점", ...r.qa.filter((x) => x.q.trim()).map((x, i) => `  ${i + 1}. ${x.q.trim()}${(x.a || "").trim() ? `\n     답변: ${x.a.trim()}` : ""}`),
-    ...(reviewState(r) === "reviewed" ? ["", "7. 피드백", t(r.feedback)] : []),
+    ...(fbs(r).length ? ["", "7. 피드백", ...fbs(r).map((x) => `[${x.by || "-"} · ${fmtTs(x.at)}]\n${t(x.text)}`)] : []),
   ];
   return lines.join("\n");
 }
@@ -402,36 +419,58 @@ function renderPreview() {
 /* 학생이 피드백을 열어 본 보고서 (홈의 '피드백 도착' 알림에서 뺀다, 이 기기에만 기억) */
 function markSeen(r) {
   const seen = JSON.parse(localStorage.getItem("cadaver:seen") || "[]");
-  if (!seen.includes(r.id + r.reviewedAt)) { seen.push(r.id + r.reviewedAt); localStorage.setItem("cadaver:seen", JSON.stringify(seen.slice(-200))); }
+  const k = r.id + fbAt(r);
+  if (!seen.includes(k)) { seen.push(k); localStorage.setItem("cadaver:seen", JSON.stringify(seen.slice(-200))); }
   return "";
+}
+/* 아직 등록하지 않은 피드백은 이 기기에만 적어 둔다 */
+const draftKey = (r) => `cadaver:fbdraft:${r.id}`;
+/* 예전 방식으로 적다 만 피드백(완료 전)이 있으면 입력칸에 미리 넣어 준다 */
+const fbDraft = (r) => localStorage.getItem(draftKey(r)) ?? (r.reviewedAt ? "" : r.feedback || "");
+let fbEdit = null;   // 고치는 중인 피드백 {id, text}
+document.addEventListener("input", (e) => {
+  if (e.target.id === "fbNew" && cur()) localStorage.setItem(draftKey(cur()), e.target.value);
+  if (e.target.id === "fbEdit" && fbEdit) fbEdit.text = e.target.value;
+});
+function fbItem(r, x) {
+  if (fbEdit && fbEdit.id === x.id && canEditFb(x)) return `<div class="fb-item">
+      <div class="fb-head"><b>${esc(x.by)}</b><span class="muted">고치는 중</span></div>
+      <textarea id="fbEdit" style="min-height:110px">${esc(fbEdit.text)}</textarea>
+      <div class="toolbar" style="margin-top:8px;justify-content:flex-end"><button class="small" data-act="fbCancel">취소</button><button class="small primary" data-act="fbSave">고친 내용 저장</button></div>
+    </div>`;
+  return `<div class="fb-item">
+    <div class="fb-head"><b>${esc(x.by || "담당자")}</b><span class="muted">${fmtTs(x.at)}${x.editedAt ? " · 고침" : ""}</span>
+      ${canEditFb(x) ? `<span class="fb-act"><button class="link" data-act="fbOpen" data-id="${x.id}">고치기</button>
+        <button class="link" data-act="fbDel" data-id="${x.id}">${ask(`fbDel:${r.id}:${x.id}`, "삭제", "한 번 더 누르면 삭제")}</button></span>` : ""}</div>
+    <div>${v(x.text)}</div></div>`;
 }
 /* 제출한 보고서 위에 뜨는 칸: 교수님은 피드백을 쓰고, 학생은 진행 상황을 본다 */
 function reviewPanel(r) {
-  const rs = reviewState(r), b = `reports.${r.id}`;
+  const rs = reviewState(r), list = fbs(r);
   const qas = r.qa.filter((x) => (x.q || "").trim());
-  if (!PROF()) {
+  if (!canReview(r)) {
     return `<div class="card review-card no-print">
       ${rs === "submitted" ? `<h3 style="margin:0 0 4px">${r.submittedFor ? `${esc(r.submittedBy)}님이 대신 제출했습니다` : "제출했습니다"}</h3>
         <p class="muted" style="margin:0 0 10px">피드백이 달리면 아래 보고서 맨 끝에 나타납니다.</p>
         <button class="small" data-act="unsubmit">${ask(`unsubmit:${r.id}`, "제출 취소하고 고치기", "한 번 더 누르면 제출을 취소합니다")}</button>`
       : `${markSeen(r)}<h3 style="margin:0 0 4px">피드백이 도착했습니다</h3>
-        <p class="muted" style="margin:0">${esc(r.reviewer || "교수님")} · ${fmtTs(r.reviewedAt)} · 아래 보고서 맨 끝의 '7. 피드백'을 확인하세요.</p>`}
+        <p class="muted" style="margin:0">${esc(fbNames(r))} · ${fmtTs(fbAt(r))}${list.length > 1 ? ` · 모두 ${list.length}건` : ""} · 아래 보고서 맨 끝의 '7. 피드백'을 확인하세요.</p>`}
     </div>`;
   }
   return `<div class="card review-card no-print">
     <div class="row-between"><h3 style="margin:0">피드백 작성</h3>
       <span class="badge ${REVIEW_CLS[rs]}">${REVIEW_LABEL[rs]}</span></div>
     ${rs === "draft" ? `<p class="muted" style="margin:4px 0 12px"><b>${esc(r.trainee) || "학생"}</b>이(가) 아직 제출하지 않은 보고서입니다 (${doneCount(r)} / ${SECTIONS.length} 칸 작성).
-      먼저 피드백을 남길 수 있습니다. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>
+      먼저 피드백을 남길 수 있습니다. <b>피드백 등록</b>을 누르면 학생에게 보입니다.</p>
       ${ADMIN() ? `<div class="toolbar" style="margin:0 0 10px"><button class="small" data-act="submitFor">${ask(`submitFor:${r.id}`, "학생 대신 제출하기 (관리자)", "한 번 더 누르면 대신 제출합니다")}</button>
         <span class="muted" style="font-size:.85rem">제출하면 담당자에게 노란 알림이 갑니다</span></div>` : ""}`
-    : `<p class="muted" style="margin:4px 0 12px">${esc(r.trainee) || "학생"} · ${fmtTs(r.submittedAt)} ${r.submittedFor ? `${esc(r.submittedBy)} 대신 제출` : "제출"}. 적는 내용은 바로 저장되고, <b>피드백 완료</b>를 누르면 학생에게 보입니다.</p>`}
+    : `<p class="muted" style="margin:4px 0 12px">${esc(r.trainee) || "학생"} · ${fmtTs(r.submittedAt)} ${r.submittedFor ? `${esc(r.submittedBy)} 대신 제출` : "제출"}. <b>피드백 등록</b>을 누르면 학생에게 보입니다.${list.length ? " 다른 사람이 남긴 피드백 아래에 이어서 달 수 있습니다." : ""}</p>`}
     ${qas.length ? `<div class="ans-q"><b>학생 질문</b><ol style="margin:4px 0 0;padding-left:20px">${qas.map((x) => `<li>${esc(x.q).replace(/\n/g, "<br>")}</li>`).join("")}</ol></div>` : ""}
-    <label class="field" style="margin-top:10px">피드백 <span class="muted" style="font-weight:normal">(질문에 대한 답도 여기에 적어 주세요)</span><textarea style="min-height:140px" data-bind="${b}.feedback" placeholder="실습 전반에 대한 피드백">${esc(r.feedback)}</textarea></label>
+    ${list.length ? `<div class="fb-list"><b>등록된 피드백 ${list.length}건</b>${list.map((x) => fbItem(r, x)).join("")}</div>` : ""}
+    <label class="field" style="margin-top:10px">${list.length ? "추가 피드백" : "피드백"} <span class="muted" style="font-weight:normal">(질문에 대한 답도 여기에 적어 주세요)</span><textarea id="fbNew" style="min-height:${list.length ? 90 : 140}px" placeholder="${list.length ? "이어서 남길 피드백" : "실습 전반에 대한 피드백"}">${esc(fbDraft(r))}</textarea></label>
     <div class="toolbar" style="margin-top:10px;justify-content:flex-end">
       ${rs === "draft" ? "" : `<button class="small" data-act="returnReport">${ask(`return:${r.id}`, "학생에게 돌려보내기", "한 번 더 누르면 학생이 다시 고칠 수 있습니다")}</button>`}
-      ${rs === "reviewed" ? `<span class="muted" style="font-size:.85rem">${esc(r.reviewer || "")} · ${fmtTs(r.reviewedAt)} 완료 · 고친 내용도 바로 보입니다</span>`
-        : `<button class="primary" data-act="review">피드백 완료</button>`}
+      <button class="primary" data-act="fbAdd">${list.length ? "추가 피드백 등록" : "피드백 등록"}</button>
     </div>
   </div>`;
 }
@@ -446,7 +485,7 @@ async function loadPhotos() {
   for (const s of SLOTS) got[s] = await PhotoDB.get(`${r.id}:${s}`, !!(r.has || {})[s]);
   if (cur() === r) { photos = got; keepFocus(render); }
 }
-function openReport(id) { S.selected = id; Store.set("cadaver", S); photos = {}; render(); loadPhotos(); }
+function openReport(id) { fbEdit = null; S.selected = id; Store.set("cadaver", S); photos = {}; render(); loadPhotos(); }
 
 async function setPhoto(slot, file) {
   const r = cur();
@@ -516,6 +555,7 @@ bindActions({
     if (!confirm("이 보고서를 삭제할까요? 사진도 함께 지워지며 되돌릴 수 없습니다.")) return;
     for (const s of SLOTS) await PhotoDB.set(`${d.id}:${s}`, null);
     S.reports = S.reports.filter((r) => r.id !== d.id);
+    FB.items = FB.items.filter((x) => x.report !== d.id || !canEditFb(x)); Store.set("cadfb", FB);
     if (S.selected === d.id) { S.selected = null; photos = {}; }
     save();
   },
@@ -556,14 +596,45 @@ bindActions({
     r.submittedAt = new Date().toISOString(); r.submittedBy = ME()?.name || "관리자"; r.submittedFor = true;
     delete r.reviewedAt; save();
   },
-  review() {
-    const r = cur(); if (!r || !PROF()) return;
-    r.reviewedAt = new Date().toISOString(); r.reviewer = ME()?.name || "담당자";
-    if (!r.submittedAt) r.submittedAt = r.reviewedAt;   // 제출 전 보고서에 먼저 피드백한 경우
+  fbAdd() {
+    const r = cur(); if (!r || !canReview(r)) return;
+    const box = document.getElementById("fbNew"), text = (box?.value || "").trim();
+    if (!text) { alert("피드백 내용을 적어 주세요."); box?.focus(); return; }
+    const at = new Date().toISOString(), by = ME()?.name || "담당자";
+    box.blur();   // 다시 그릴 때 적던 글자가 되살아나지 않게
+    localStorage.removeItem(draftKey(r));
+    FB.items.push({ id: uid() + uid(), report: r.id, by, at, text });
+    Store.set("cadfb", FB);
+    if (!r.reviewedAt) {   // 첫 피드백이면 보고서를 '피드백 완료'로 바꾼다
+      r.reviewedAt = at; r.reviewer = by; r.feedback = "";
+      if (!r.submittedAt) r.submittedAt = at;   // 제출 전 보고서에 먼저 피드백한 경우
+    }
+    save();
+  },
+  fbOpen(d) {
+    const x = fbs(cur()).find((y) => y.id === d.id); if (!x || !canEditFb(x)) return;
+    fbEdit = { id: x.id, text: x.text }; keepFocus(render); document.getElementById("fbEdit")?.focus();
+  },
+  fbCancel() { document.activeElement?.blur(); fbEdit = null; keepFocus(render); },
+  fbSave() {
+    const r = cur(), text = (fbEdit?.text || "").trim();
+    const x = fbEdit && fbs(r).find((y) => y.id === fbEdit.id); if (!x || !canEditFb(x)) return;
+    if (!text) return alert("피드백 내용을 적어 주세요.");
+    document.activeElement?.blur();
+    if (x.id === OLD_FB) r.feedback = text;
+    else { x.text = text; x.editedAt = new Date().toISOString(); Store.set("cadfb", FB); }
+    fbEdit = null; save();
+  },
+  fbDel(d) {
+    const r = cur(), x = fbs(r).find((y) => y.id === d.id);
+    if (!x || !canEditFb(x) || !armed(`fbDel:${r.id}:${x.id}`)) return;
+    if (x.id === OLD_FB) r.feedback = "";
+    else { FB.items = FB.items.filter((y) => y.id !== x.id); Store.set("cadfb", FB); }
+    if (!fbs(r).length) { delete r.reviewedAt; delete r.reviewer; }   // 하나도 안 남으면 다시 '피드백 대기'
     save();
   },
   returnReport() {
-    const r = cur(); if (!r || !PROF() || !armed(`return:${r.id}`)) return;
+    const r = cur(); if (!r || !canReview(r) || !armed(`return:${r.id}`)) return;
     delete r.submittedAt; delete r.reviewedAt; delete r.submittedFor; save();
   },
   qaDel(d) { const r = cur(); r.qa = r.qa.filter((x) => x.id !== d.id); if (!r.qa.length) r.qa.push(qa()); save(); },
@@ -598,6 +669,7 @@ bindActions({
 
 /* 같은 페이지를 다른 탭에서 고치면 그 내용을 받아온다 (탭끼리 서로 덮어쓰지 않도록) */
 addEventListener("storage", (e) => {
+  if (e.key === "lab:cadfb" && e.newValue) { FB = Store.get("cadfb", FB_DEFAULT); keepFocus(render); return; }
   if (e.key !== "lab:cadaver" || !e.newValue) return;
   const before = S.selected;
   S = Store.get("cadaver", CADAVER_DEFAULT);
