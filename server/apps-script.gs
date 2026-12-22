@@ -312,7 +312,7 @@ function push_(me, items) {
 // 신호를 받은 휴대폰(앱의 sw.js)이 pushMsg 로 내용을 받아 알림을 띄운다. 그래서 내용 암호화가 필요 없고,
 // 푸시 서비스에 보내는 서명(VAPID, P-256 ECDSA)만 여기서 직접 계산한다. 서명 키는 스크립트 속성에만 있다.
 // 아래 명단은 assets/app.js, assets/cadaver-common.js 의 명단과 같아야 한다.
-const PUSH_CADAVER = ["정재민", "이해범", "성정현", "김영진"];
+const PUSH_CADAVER = FB_REVIEWERS;
 const PUSH_PREOP_REVIEWERS = ["김영진", "성정현"];
 const PUSH_PREOP_PROFS = ["정재민", "이해범"];
 const PUSH_SITE = "https://allen07150715.github.io/cnu-vet-surgery-lab/";

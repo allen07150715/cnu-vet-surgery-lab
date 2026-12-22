@@ -33,11 +33,9 @@ const STATUS_LABEL = { done: "완료", partial: "작성 중", empty: "미작성"
 const reviewState = (r) => (r.reviewedAt ? "reviewed" : r.submittedAt ? "submitted" : "draft");
 const REVIEW_LABEL = { draft: "작성 중", submitted: "제출됨 · 피드백 대기", reviewed: "피드백 완료" };
 const REVIEW_CLS = { draft: "", submitted: "warn", reviewed: "ok" };
-/* 피드백을 쓸 수 있는 사람: 교수님 네 분과 아래 사람들 (그리고 관리자).
+/* 제출된 보고서를 노란 알림·휴대폰 알림으로 받고 피드백을 쓰는 사람: 교수님 네 분과 아래 사람들 (관리자는 쓰기만).
    바꾸면 server/apps-script.gs 의 FB_REVIEWERS 도 같이 고친다 */
 const CADAVER_REVIEWERS = [...PROFESSORS, "성정현", "윤종필", "배승표", "김영진", "남중현"];
-/* 제출된 보고서를 노란 알림·휴대폰 알림으로 받는 사람 (서버의 PUSH_CADAVER 와 같게) */
-const CADAVER_ALERT = ["정재민", "이해범", "성정현", "김영진"];
 const isProf = (u) => !!u && (CADAVER_REVIEWERS.includes(u.name) || u.role === "admin");
 
 /* 피드백: 한 보고서에 여러 사람이 이어서 단다. 동시에 써도 서로 덮어쓰지 않게 보고서와 따로, 한 건씩 저장한다

@@ -11,10 +11,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>충남대학교 수의과대학 외과 연구실</title>
-<link rel="stylesheet" href="assets/style.css?v=261222a">
-<script src="assets/app.js?v=261222a"></script>
-<script src="assets/cadaver-common.js?v=261222a"></script>
-<script src="assets/shared.js?v=261222a"></script>
+<link rel="stylesheet" href="assets/style.css?v=261222b">
+<script src="assets/app.js?v=261222b"></script>
+<script src="assets/cadaver-common.js?v=261222b"></script>
+<script src="assets/shared.js?v=261222b"></script>
 </head>
 <body>
 <main>
@@ -121,7 +121,7 @@ function showInstall() {
   };
 }
 /* 홈 노란 알림
-   카데바 보고서: 담당자(CADAVER_ALERT)에게 피드백 대기, 작성한 학생에게 아직 제출 안 한 보고서와 새로 도착한 피드백
+   카데바 보고서: 담당자(CADAVER_REVIEWERS)에게 피드백 대기, 작성한 학생에게 아직 제출 안 한 보고서와 새로 도착한 피드백
    수술 전 체크리스트: 검토자(PREOP_REVIEWERS)에게 제출됨, 교수님(PREOP_PROFS)에게 최종확인 대기,
    주치의와 검토자에게 최종확인 완료(열어 보면 이 기기에서 사라짐) */
 function renderAlerts() {
@@ -132,7 +132,7 @@ function renderAlerts() {
   const fbs = Store.get("cadfb", FB_DEFAULT).items;
   const cSeen = JSON.parse(localStorage.getItem("cadaver:seen") || "[]");
   const repLink = (r) => `<a href="cadaver.html?view=${encodeURIComponent(r.id)}">${esc(r.date || "")} · ${esc(r.trainee || "")} · ${esc(procText(r.procedure)) || "술기 미입력"}</a>`;
-  if (CADAVER_ALERT.includes(me)) groups.push(["피드백을 기다리는 카데바 실습 보고서", rs.filter((r) => reviewState(r) === "submitted" && r.trainee !== me), repLink]);
+  if (CADAVER_REVIEWERS.includes(me)) groups.push(["피드백을 기다리는 카데바 실습 보고서", rs.filter((r) => reviewState(r) === "submitted" && r.trainee !== me), repLink]);
   groups.push(["아직 제출하지 않은 카데바 실습 보고서 · 다 쓰면 맨 아래 '제출하기'를 눌러 주세요", rs.filter((r) => r.trainee === me && reviewState(r) === "draft"),
     (r) => repLink(r).replace("cadaver.html?view=", "cadaver.html?edit=")]);
   groups.push(["카데바 실습 보고서에 피드백이 도착했습니다", rs.filter((r) => r.trainee === me && reviewState(r) === "reviewed" && !cSeen.includes(r.id + lastFbAt(r, fbs))), repLink]);
