@@ -123,7 +123,13 @@ function showInstall() {
 /* 홈 노란 알림
    카데바 보고서: 담당자(CADAVER_REVIEWERS)에게 피드백 대기, 작성한 학생에게 아직 제출 안 한 보고서와 새로 도착한 피드백
    수술 전 체크리스트: 검토자(PREOP_REVIEWERS)에게 제출됨, 교수님(PREOP_PROFS)에게 최종확인 대기,
-   주치의와 검토자에게 최종확인 완료(열어 보면 이 기기에서 사라짐) */
+   주치의와 검토자에게 최종확인 완료(열어 보면 이 기기에서 사라지고, 안 열어 봐도 수술 2일 뒤부터는 나오지 않음) */
+/* 수술일에서 며칠 지났는지 (수술일이 비어 있으면 최종확인한 날부터). 날짜는 이 기기의 시각으로 센다 */
+function daysSinceOp(l) {
+  const c = new Date(l.confirmedAt), n = new Date();
+  const [y, m, d] = /^\d{4}-\d\d-\d\d$/.test(l.date || "") ? l.date.split("-").map(Number) : [c.getFullYear(), c.getMonth() + 1, c.getDate()];
+  return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
+}
 function renderAlerts() {
   const box = document.getElementById("alertCard"), u = Shared.user;
   if (!box || !u || typeof isProf !== "function") return;
@@ -142,7 +148,7 @@ function renderAlerts() {
   const listLink = (l) => `<a href="preop.html?open=${encodeURIComponent(l.id)}">${esc(l.date || "")} · ${[l.chart, l.animal].filter(Boolean).map(esc).join(" ") || "환자 미입력"} · ${esc(l.procedure) || "수술명 미입력"}${l.attending ? ` · 주치의 ${esc(l.attending)}` : ""}</a>`;
   if (PREOP_REVIEWERS.includes(me)) groups.push(["검토할 수술 전 체크리스트 (제출됨)", ls.filter((l) => preopStage(l) === "submitted"), listLink]);
   if (PREOP_PROFS.includes(me)) groups.push(["최종확인할 수술 전 체크리스트", ls.filter((l) => preopStage(l) === "reviewed"), listLink]);
-  groups.push(["최종확인된 수술 전 체크리스트", ls.filter((l) => preopStage(l) === "confirmed" && !pSeen.includes(l.id + l.confirmedAt)
+  groups.push(["최종확인된 수술 전 체크리스트", ls.filter((l) => preopStage(l) === "confirmed" && daysSinceOp(l) < 2 && !pSeen.includes(l.id + l.confirmedAt)
     && (PREOP_REVIEWERS.includes(me) || (l.attending || "").trim() === me)), listLink]);
 
   const shown = groups.filter(([, list]) => list.length);
