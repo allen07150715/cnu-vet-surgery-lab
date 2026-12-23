@@ -12,6 +12,7 @@ const SHARED_SPEC = {
   cadaver: { lists: ["reports"], docs: [] },
   cadfb: { lists: ["items"], docs: [] },   // 카데바 보고서 피드백
   checkout: { lists: ["entries"], docs: [] },
+  cases: { lists: ["items"], docs: [] },   // 케이스 수 조사 (2년차)
   dang: { lists: ["shots", "notices"], docs: [] },
   todang: { lists: ["shots", "notices"], docs: [] },
   ward: { lists: ["items"], docs: [] },

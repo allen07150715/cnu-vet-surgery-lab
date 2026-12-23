@@ -4,7 +4,7 @@ const CACHE = "lab-app-v3";
 /* assets/shared.js 의 SHARED_API_URL 과 같아야 한다 (휴대폰 알림 내용을 받아 오는 곳) */
 const API = "https://script.google.com/macros/s/AKfycbz6yXbzI6nrkS62pKDpILiw3Rgl3nEp6t_JWGjPIEnBuw2sNy4a-UwQIRC73cqQR0k_7A/exec";
 const CORE = ["./", "./index.html", "./graduation.html", "./preop.html", "./checkout.html", "./cadaver.html",
-  "./cadaver-summary.html", "./gaedang.html", "./todang.html", "./ward.html", "./oxygen.html",
+  "./cadaver-summary.html", "./gaedang.html", "./todang.html", "./ward.html", "./oxygen.html", "./cases.html",
   "./install.html", "./manifest.webmanifest", "./assets/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

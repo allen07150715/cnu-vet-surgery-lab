@@ -46,6 +46,7 @@ function memberInput(bind, value, placeholder) {
 }
 
 const NAV = [
+  ["cases.html", "케이스 수 조사"],
   ["index.html", "홈"],
   ["graduation.html", "졸업요건"],
   ["preop.html", "수술 전 체크리스트"],

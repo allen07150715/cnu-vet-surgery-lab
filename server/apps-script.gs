@@ -240,6 +240,16 @@ function fbAllowed_(me, it, cur) {
   if (had && byOf(cur.v) !== me.name) return false;
   return it.del ? true : FB_REVIEWERS.indexOf(me.name) >= 0 && byOf(it.v) === me.name;
 }
+// 케이스 수 조사: 2년차만 자기 이름으로 쓰고, 자기 것만 고치고 지울 수 있다 (관리자도 대신 쓰지 않는다)
+// (이름은 assets/app.js 의 STUDENTS 2년차와 같게)
+const CASE_WRITERS = ["백현이", "문승연", "박정훈", "최예은", "홍진서", "이다희", "주민성"];
+function caseAllowed_(me, it, cur) {
+  if (it.k.indexOf("cases/") !== 0) return true;
+  if (CASE_WRITERS.indexOf(me.name) < 0) return false;
+  const byOf = function (v) { try { return String(JSON.parse(v).by || ""); } catch (e) { return null; } };
+  if (cur && !cur.del && byOf(cur.v) !== me.name) return false;
+  return it.del ? true : byOf(it.v) === me.name;
+}
 function readRow_(sh, row) {
   const r = sh.getRange(row, 1, 1, Math.max(4, sh.getLastColumn())).getValues()[0];
   return r[2] ? { del: true } : { v: String(r.slice(3).join("")).replace(/^~/, "") };
@@ -263,8 +273,8 @@ function push_(me, items) {
     items.forEach(function (it) {
       if (!it || !it.k) return;
       const watch = it.k.indexOf("cadaver/reports/") === 0 || it.k.indexOf("preop/lists/") === 0 || it.k.indexOf("cadfb/items/") === 0;
-      const cur = rowOf[it.k] && (watch || it.k.indexOf("grad/") === 0) ? readRow_(sh, rowOf[it.k]) : null;
-      if (!gradAllowed_(me, it, cur) || !fbAllowed_(me, it, cur)) {
+      const cur = rowOf[it.k] && (watch || it.k.indexOf("grad/") === 0 || it.k.indexOf("cases/") === 0) ? readRow_(sh, rowOf[it.k]) : null;
+      if (!gradAllowed_(me, it, cur) || !fbAllowed_(me, it, cur) || !caseAllowed_(me, it, cur)) {
         denied.push(cur && !cur.del ? { k: it.k, v: cur.v } : { k: it.k, del: true });
         return;
       }
