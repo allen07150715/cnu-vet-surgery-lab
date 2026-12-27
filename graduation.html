@@ -19,6 +19,17 @@
   .stage-group .g-label { font-size: .8rem; font-weight: 600; color: var(--navy); }
   .stage-group .stepper { margin-top: 0; }
   @media (max-width: 760px) { .stage-group { grid-template-columns: 1fr; gap: 2px; } }
+  .topics { table-layout: fixed; }
+  .topics th:nth-child(1) { width: 92px; } .topics th:nth-child(2) { width: 64px; }
+  .topics td { vertical-align: top; overflow-wrap: anywhere; }
+  .topic + .topic { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .topic .badge { margin-left: 4px; }
+  .topics td.clickable { cursor: pointer; } .topics td.clickable:hover { background: #f4f8fb; }
+  @media (max-width: 600px) {
+    .topics tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); } .topics tr.head { display: none; }
+    .topics td { display: block; border: 0; padding: 2px 6px; } .topics td.who { display: inline-block; }
+    .topics td[data-label] { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: baseline; }
+    .topics td[data-label]::before { content: attr(data-label); font-size: .8rem; color: var(--muted); } .topics .topic { grid-column: 2; } }
 </style>
 </head>
 <body>
@@ -49,6 +60,11 @@
   <div class="card">
     <h2>전체 현황</h2>
     <div id="overview"></div>
+  </div>
+
+  <div class="card">
+    <h2>연구 주제 한눈에 보기</h2>
+    <div id="topics"></div>
   </div>
 
   <div id="detail"></div>
@@ -233,20 +249,26 @@ function renderSettings() {
 }
 
 /* ---------- 전체 현황 ---------- */
+/* 연차로만 나눠 본다 (예전에 소속으로 골라 둔 필터는 '전체'로 본다). 전체 현황과 연구 주제 표가 함께 쓴다 */
+function yearView() {
+  const years = [...new Set(S.students.map((s) => String(s.year)))].sort((a, b) => b - a);
+  const filter = years.includes(String(S.filter)) ? String(S.filter) : "";
+  return {
+    shown: S.students.filter((s) => !filter || String(s.year) === filter).sort((a, b) => b.year - a.year),
+    chips: `<div class="chips no-print" style="margin-bottom:12px">
+      ${["", ...years].map((y) => `<span class="chip ${filter === y ? "on" : ""}" data-act="filter" data-g="${y}">${y ? `${y}년차` : "전체"}</span>`).join("")}
+    </div>`,
+  };
+}
+const meBadge = (st) => (Shared.on && ME() && st.name === ME().name ? ` <span class="badge ok">나</span>` : "");
 function renderOverview() {
   const box = document.getElementById("overview");
   if (!S.students.length) {
     box.innerHTML = `<div class="empty">아직 등록된 학생이 없습니다. 오른쪽 위 <b>+ 학생 추가</b>를 눌러 시작하세요.</div>`;
     return;
   }
-  /* 연차로만 나눠 본다 (예전에 소속으로 골라 둔 필터는 '전체'로 본다) */
-  const years = [...new Set(S.students.map((s) => String(s.year)))].sort((a, b) => b - a);
-  const filter = years.includes(String(S.filter)) ? String(S.filter) : "";
-  const shown = S.students.filter((s) => !filter || String(s.year) === filter)
-    .sort((a, b) => b.year - a.year);
-  box.innerHTML = `<div class="chips no-print" style="margin-bottom:12px">
-      ${["", ...years].map((y) => `<span class="chip ${filter === y ? "on" : ""}" data-act="filter" data-g="${y}">${y ? `${y}년차` : "전체"}</span>`).join("")}
-    </div>
+  const { shown, chips } = yearView();
+  box.innerHTML = `${chips}
     <div style="overflow-x:auto"><table>
     <tr><th>이름</th><th>연차</th><th>과정</th>
       ${S.settings.presTypes.map((p) => `<th>${esc(p.label)}</th>`).join("")}
@@ -254,7 +276,7 @@ function renderOverview() {
     ${shown.map((st) => {
       const x = stats(st);
       return `<tr class="clickable ${S.selected === st.id ? "selected" : ""}" data-act="select" data-id="${st.id}">
-        <td><b>${esc(st.name) || "(이름 없음)"}</b>${Shared.on && ME() && st.name === ME().name ? ` <span class="badge ok">나</span>` : ""}</td><td>${st.year}년차</td><td>${esc(st.degree)}${S.settings.needs[st.degree]?.confirmed ? "" : ` <span class="badge warn" title="이 과정의 졸업 기준이 아직 정해지지 않았습니다">기준 미정</span>`}</td>
+        <td><b>${esc(st.name) || "(이름 없음)"}</b>${meBadge(st)}</td><td>${st.year}년차</td><td>${esc(st.degree)}${S.settings.needs[st.degree]?.confirmed ? "" : ` <span class="badge warn" title="이 과정의 졸업 기준이 아직 정해지지 않았습니다">기준 미정</span>`}</td>
         ${x.pres.map((p) => `<td>${frac(p.have, p.need)}</td>`).join("")}
         <td>${frac(x.papersDone, x.need.papers)}</td>
         <td data-act="jump" data-id="${st.id}" data-to="thesisCard" title="눌러서 학위논문 연구 단계 보기">${st.thesis.stage >= 0 ? `<span class="badge ${st.thesis.stage === THESIS_STAGES.length - 1 ? "ok" : ""}">${thesisGroupOf(st.thesis.stage)} · ${THESIS_STAGES[st.thesis.stage]}</span>` : `<span class="muted">시작 전</span>`}</td>
@@ -267,6 +289,24 @@ function renderOverview() {
     }).join("")}
   </table></div>
   <p class="muted no-print">행을 누르면 아래에서 학생별 내용을 ${isAdmin() ? "고칠" : "볼"} 수 있습니다.${isAdmin() ? "" : " 내 기록(<b>나</b> 표시)만 고칠 수 있습니다."}</p>`;
+}
+
+/* ---------- 연구 주제 한눈에 보기: 학위논문 주제와 케이스 논문 제목을 모아 보여 준다 ---------- */
+function renderTopics() {
+  const { shown, chips } = yearView();
+  const topic = (title, stages, i) => `<div class="topic">${title.trim() ? esc(title.trim()) : `<span class="muted">주제 미입력</span>`}${i >= 0 ? ` <span class="badge ${i === stages.length - 1 ? "ok" : ""}">${stages[i]}</span>` : ""}</div>`;
+  document.getElementById("topics").innerHTML = !shown.length ? `<div class="empty">아직 등록된 학생이 없습니다.</div>` : `${chips}
+    <table class="topics">
+      <tr class="head"><th>이름</th><th>연차</th><th>학위논문 연구 주제</th><th>케이스 논문 연구 주제</th></tr>
+      ${shown.map((st) => {
+        const ps = st.papers.filter((p) => p.stage >= 0 || p.title.trim());
+        return `<tr class="${S.selected === st.id ? "selected" : ""}">
+          <td class="who"><b>${esc(st.name) || "(이름 없음)"}</b>${meBadge(st)}</td><td class="who">${st.year}년차</td>
+          <td class="clickable" data-label="학위논문" data-act="jump" data-id="${st.id}" data-to="thesisCard">${topic(st.thesis.title || "", THESIS_STAGES, st.thesis.stage)}</td>
+          <td class="clickable" data-label="케이스 논문" data-act="jump" data-id="${st.id}" data-to="caseCard">${ps.length ? ps.map((p) => topic(p.title, WRITE_STAGES, p.stage)).join("") : topic("", WRITE_STAGES, -1)}</td></tr>`;
+      }).join("")}
+    </table>
+    <p class="muted no-print" style="margin-bottom:0">학생별 내용의 <b>학위논문 주제</b>와 <b>케이스 논문 제목</b> 칸에 적은 것이 나옵니다. 주제를 누르면 그 칸으로 갑니다.</p>`;
 }
 
 /* ---------- 학생 상세 ---------- */
@@ -377,7 +417,7 @@ function renderDetail() {
 }
 
 function render() {
-  renderSettings(); renderOverview(); renderDetail();
+  renderSettings(); renderOverview(); renderTopics(); renderDetail();
   document.querySelectorAll(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
 }
 
