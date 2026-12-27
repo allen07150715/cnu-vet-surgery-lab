@@ -128,7 +128,7 @@ function renderSheet() {
   box.innerHTML = `<div class="card">
     <h2>${esc(who)} <span class="muted">· ${semLabel(sem)} 석사 수련 평가</span></h2>
     <table class="form ${prof ? "" : "view"}">
-      <tr class="head"><th class="item">항목</th><th>3점에 해당하는 행동 예시</th>${PROFESSORS.map((p) => `<th class="p ${prof && p === me() ? "mine" : ""}">${p}</th>`).join("")}</tr>
+      <tr class="head"><th class="item">항목</th><th>P에 해당하는 행동 예시</th>${PROFESSORS.map((p) => `<th class="p ${prof && p === me() ? "mine" : ""}">${p}</th>`).join("")}</tr>
       ${ITEMS.map(([k, name, what]) => row(k, name, what)).join("")}
       ${row("total", "총합", "Pass 또는 Fail")}
     </table>
