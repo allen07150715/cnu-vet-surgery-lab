@@ -57,6 +57,7 @@
 
 <script>
 /* 케이스 수 조사: 2년차(assets/app.js 의 STUDENTS[2])만 자기 케이스를 적는다. 보는 것은 모두 할 수 있다.
+   관리자는 새로 적지는 않고, 적힌 케이스를 고치거나 지울 수 있다 (누구 케이스인지는 그대로).
    같은 명단이 server/apps-script.gs 의 CASE_WRITERS 에도 있다 (서버에서도 막는다).
    기록 하나: {id, by, at, field, chart, pet, role, proc, editedAt} */
 const WRITERS = STUDENTS[2] || [];
@@ -73,6 +74,7 @@ const EMPTY = { field: "", chart: "", pet: "", role: "", proc: "" };
 const items = () => Store.get("cases", { items: [] }).items || [];
 const me = () => Shared.user?.name || "";
 const canWrite = () => WRITERS.includes(me());
+const canEdit = (x) => Shared.user?.role === "admin" || (canWrite() && x.by === me());
 let draft = { ...EMPTY }, editing = null, err = "", armed = null, who = null;   // who: 목록에 보일 사람 ("" 이면 전체)
 
 function save(change) {
@@ -93,9 +95,10 @@ function renderRoles() {
 const pick = (k, v, label) => `<button type="button" class="chip ${draft[k] === v ? "on" : ""}" aria-pressed="${draft[k] === v}" data-act="pick" data-k="${k}" data-v="${v}">${label}</button>`;
 function renderForm() {
   const box = document.getElementById("form");
-  box.hidden = !canWrite();
+  const target = editing && items().find((x) => x.id === editing);
+  box.hidden = !canWrite() && !target;   // 관리자에게는 고칠 때만 보인다
   if (box.hidden) return;
-  box.innerHTML = `<h2>${editing ? "케이스 고치기" : "내 케이스 추가"} <span class="muted">(${esc(me())})</span></h2>
+  box.innerHTML = `<h2>${editing ? "케이스 고치기" : "내 케이스 추가"} <span class="muted">(${esc(target ? target.by : me())})</span></h2>
     <div class="form-row"><p class="lab">OS/NS 또는 GS/CS</p><div class="chips">${FIELDS.map((f) => pick("field", f, f)).join("")}</div></div>
     <div class="grid-2" style="gap:0 16px">
       <label class="field">차번<input type="text" id="c_chart" data-d="chart" value="${esc(draft.chart)}" autocomplete="off"></label>
@@ -125,14 +128,14 @@ function renderSummary() {
 
 function renderList() {
   const all = items(), mine = all.filter((x) => !who || x.by === who).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
-  const own = canWrite() && mine.some((x) => x.by === me());
+  const own = mine.some(canEdit);
   document.getElementById("list").innerHTML = `<div class="row-between"><h2 style="margin:0">케이스 목록 <span class="muted">(${mine.length}건)</span></h2>
       <label class="muted no-print">이름 <select id="whoSel"><option value="">전체</option>${people(all).map((p) => `<option ${p === who ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label></div>
     ${mine.length ? `<div class="scroll" style="margin-top:10px"><table class="cases">
       <tr class="head">${who ? "" : "<th>이름</th>"}<th>OS/NS · GS/CS</th><th>차번</th><th>환자명</th><th>구분</th><th>Procedure</th>${own ? `<th class="no-print"></th>` : ""}</tr>
       ${mine.map((x) => `<tr class="${editing === x.id ? "selected" : ""}">${who ? "" : `<td class="nowrap">${esc(x.by)}</td>`}<td class="nowrap">${esc(x.field)}</td><td class="nowrap">${esc(x.chart)}</td><td>${esc(x.pet)}</td>
         <td><span class="role ${esc(x.role)}">${esc(x.role)}</span></td><td class="${x.proc ? "" : "none"}">${esc(x.proc) || `<span class="muted">-</span>`}</td>
-        ${own ? `<td class="nowrap no-print act" style="text-align:right">${x.by === me() ? `<button class="small" data-act="edit" data-id="${esc(x.id)}">수정</button>
+        ${own ? `<td class="nowrap no-print act" style="text-align:right">${canEdit(x) ? `<button class="small" data-act="edit" data-id="${esc(x.id)}">수정</button>
           <button class="small danger" data-act="del" data-id="${esc(x.id)}">${armed === x.id ? "정말 삭제" : "삭제"}</button>` : ""}</td>` : ""}</tr>`).join("")}
     </table></div>` : `<p class="empty">아직 적은 케이스가 없습니다.</p>`}`;
 }
@@ -146,15 +149,15 @@ document.addEventListener("change", (e) => { if (e.target.id === "whoSel") { who
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.dataset?.d) { e.preventDefault(); add(); } });
 
 function add() {
-  if (!canWrite()) return;
+  if (!editing && !canWrite()) return;
   const d = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim()]));
   const miss = [[d.field, "OS/NS 또는 GS/CS"], [d.chart, "차번"], [d.pet, "환자명"], [d.role, "B · P · L · A"], [!needProc(d.role) || d.proc, "Procedure"]].filter(([v]) => !v).map(([, t]) => t);
   if (miss.length) { err = `아직 비어 있습니다: ${miss.join(", ")}`; renderForm(); return; }
   if (!needProc(d.role)) d.proc = "";
   const id = editing, now = new Date().toISOString();
   draft = { ...EMPTY }; editing = null; err = "";
-  who = me();
-  save((l) => id ? l.map((x) => (x.id === id && x.by === me() ? { ...x, ...d, editedAt: now } : x)) : [...l, { id: uid(), by: me(), at: now, ...d }]);
+  if (!id) who = me();
+  save((l) => id ? l.map((x) => (x.id === id && canEdit(x) ? { ...x, ...d, editedAt: now } : x)) : [...l, { id: uid(), by: me(), at: now, ...d }]);
   renderForm();
 }
 bindActions({
@@ -164,7 +167,7 @@ bindActions({
   who(d) { who = who === d.v ? "" : d.v; render(); },
   edit(d) {
     const x = items().find((i) => i.id === d.id);
-    if (!x || x.by !== me()) return;
+    if (!x || !canEdit(x)) return;
     editing = x.id; err = "";
     draft = Object.fromEntries(Object.keys(EMPTY).map((k) => [k, x[k] || ""]));
     renderForm(); renderList();
@@ -178,7 +181,7 @@ bindActions({
     }
     armed = null;
     if (editing === d.id) { editing = null; draft = { ...EMPTY }; renderForm(); }
-    save((l) => l.filter((x) => !(x.id === d.id && x.by === me())));
+    save((l) => l.filter((x) => !(x.id === d.id && canEdit(x))));
   },
 });
 addEventListener("storage", (e) => { if (e.key === "lab:cases") scheduleRender(render); });

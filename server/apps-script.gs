@@ -240,13 +240,15 @@ function fbAllowed_(me, it, cur) {
   if (had && byOf(cur.v) !== me.name) return false;
   return it.del ? true : FB_REVIEWERS.indexOf(me.name) >= 0 && byOf(it.v) === me.name;
 }
-// 케이스 수 조사: 2년차만 자기 이름으로 쓰고, 자기 것만 고치고 지울 수 있다 (관리자도 대신 쓰지 않는다)
+// 케이스 수 조사: 2년차만 자기 이름으로 쓰고, 자기 것만 고치고 지울 수 있다.
+// 관리자는 이미 적힌 것을 고치고 지울 수 있다. 새로 대신 적거나 누구 케이스인지 바꾸지는 못한다
 // (이름은 assets/app.js 의 STUDENTS 2년차와 같게)
 const CASE_WRITERS = ["백현이", "문승연", "박정훈", "최예은", "홍진서", "이다희", "주민성"];
 function caseAllowed_(me, it, cur) {
   if (it.k.indexOf("cases/") !== 0) return true;
-  if (CASE_WRITERS.indexOf(me.name) < 0) return false;
   const byOf = function (v) { try { return String(JSON.parse(v).by || ""); } catch (e) { return null; } };
+  if (me.role === "admin" && (it.del || (cur && !cur.del && byOf(it.v) !== null && byOf(it.v) === byOf(cur.v)))) return true;
+  if (CASE_WRITERS.indexOf(me.name) < 0) return false;
   if (cur && !cur.del && byOf(cur.v) !== me.name) return false;
   return it.del ? true : byOf(it.v) === me.name;
 }
