@@ -13,6 +13,7 @@ const SHARED_SPEC = {
   cadfb: { lists: ["items"], docs: [] },   // 카데바 보고서 피드백
   checkout: { lists: ["entries"], docs: [] },
   cases: { lists: ["items"], docs: [] },   // 케이스 수 조사 (2년차)
+  evals: { lists: ["items"], docs: [] },   // 석사평가표 (교수님)
   dang: { lists: ["shots", "notices"], docs: [] },
   todang: { lists: ["shots", "notices"], docs: [] },
   ward: { lists: ["items"], docs: [] },
