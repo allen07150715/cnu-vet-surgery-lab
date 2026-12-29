@@ -22,7 +22,7 @@
   td.num { font-weight: 700; color: var(--navy); font-size: 1rem; }
   td.num.zero { color: #b4bcc5; font-weight: 400; }
   td.num.met { color: #1b7f4b; } td.num.short { color: var(--red); }
-  td.num small { font-size: .82em; font-weight: 600; }
+  td.num small { font-size: .82em; font-weight: 600; } td.num small.unset { color: #9aa4af; font-weight: 400; }
   .goals th, .goals td { text-align: center; padding: 6px 4px; } .goals th:first-child, .goals td:first-child { text-align: left; } .goals tr:nth-child(2) th { text-align: center; }
   .goals input { width: 54px; text-align: center; padding: 6px 2px; } .goals .f2 { border-left: 1px solid var(--line); }
   .goals tr.same td { background: #fafbfc; }
@@ -72,7 +72,7 @@
    기록 하나: {id, by, at, field, chart, pet, role, proc, editedAt} */
 const ROSTER = rosterStudents(), WRITERS = ROSTER.map((s) => s.name);
 /* 사람별 케이스 수의 탭. 3년차부터는 박사과정으로 본다. 명단에서 빠졌는데 기록이 있는 사람은 '기타'에 모은다 */
-const GROUPS = [["phd", "박사과정"], ["y2", "2년차"], ["y1", "1년차"], ["etc", "기타"]];
+const GROUPS = [["y2", "2년차"], ["y1", "1년차"], ["phd", "박사과정"], ["etc", "기타"]];
 const groupOf = (name) => { const y = ROSTER.find((s) => s.name === name)?.year; return !y ? "etc" : y >= 3 ? "phd" : `y${y}`; };
 const FIELDS = ["OS/NS", "GS/CS"];
 const ROLES = [
@@ -145,8 +145,8 @@ function renderSummary() {
   const all = items(), view = inView(all), n = (by, role) => view.filter((x) => (!by || x.by === by) && (!role || x.role === role)).length;
   const cell = (v, cls = "") => `<td class="num ${v ? "" : "zero"} ${cls}">${v}</td>`;
   const gs = goals();
-  /* 11(12): 지금 수(채워야 하는 수). 다 채웠으면 초록, 모자라면 빨강 */
-  const goalCell = (v, g) => g == null ? cell(v) : `<td class="num ${v >= g ? "met" : "short"}">${v}<small>(${g})</small></td>`;
+  /* 11(12): 지금 수(채워야 하는 수). 다 채웠으면 초록, 모자라면 빨강. 아직 정하지 않았으면 11(–) */
+  const goalCell = (v, g) => g == null ? `<td class="num ${v ? "" : "zero"}">${v}<small class="unset">(–)</small></td>` : `<td class="num ${v >= g ? "met" : "short"}">${v}<small>(${g})</small></td>`;
   const row = (by) => ROLES.map(([k]) => by ? goalCell(n(by, k), goalOf(gs, by, k)) : cell(n(by, k))).join("") + cell(n(by), "total");
   document.getElementById("summary").innerHTML = `<h2>사람별 케이스 수</h2>
     <div class="tabs no-print">
@@ -159,18 +159,20 @@ function renderSummary() {
       ${people(all).map((p) => `<tr class="clickable ${who === p ? "selected" : ""}" data-act="who" data-v="${esc(p)}"><td class="nowrap"><b>${esc(p)}</b></td>${row(p)}</tr>`).join("")}
       <tr class="sum"><td>합계</td>${row("")}</tr>
     </table></div>
-    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 그 사람의 케이스만 보입니다.${people(all).some((p) => ROLES.some(([k]) => goalOf(gs, p, k) != null)) ? " 괄호 안은 채워야 하는 수이고, 채웠으면 초록색, 모자라면 빨간색입니다." : ""}</p>`;
+    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 그 사람의 케이스만 보입니다. 괄호 안은 채워야 하는 수이고, 채웠으면 초록색, 모자라면 빨간색입니다.${people(all).some((p) => ROLES.some(([k]) => goalOf(gs, p, k) == null)) ? ` (–)는 아직 정하지 않은 것입니다${isAdmin() ? ". 바로 아래 '채워야 하는 수 정하기'에 적으면 나옵니다" : ""}.` : ""}</p>`;
 }
 
+let goalSeen = false;
 /* 채워야 하는 수를 적는 표 (관리자만). 위에서 고른 탭의 사람들이 나온다 */
 function renderGoals() {
   document.getElementById("goalCard").hidden = !isAdmin();
   if (!isAdmin()) return;
+  if (!goalSeen) { goalSeen = true; document.getElementById("goalCard").open = !goals().length; }   // 하나도 정하지 않았으면 펼쳐 둔다
   const gs = goals(), ps = people(items()), get = (p, f, k) => gs.find((x) => x.id === p)?.[f]?.[k] ?? "";
   const same = (f, k) => { const v = new Set(ps.map((p) => get(p, f, k))); return v.size === 1 ? [...v][0] : ""; };
   const line = (p, val) => FIELDS.map((F) => ROLES.map(([k], i) => { const f = GOAL_KEY[F];
     return `<td class="${i || f === "os" ? "" : "f2"}"><input type="number" min="0" max="999" inputmode="numeric" id="goal-${f}-${k}-${esc(p)}" data-goal="${esc(p)}" data-f="${f}" data-k="${k}" aria-label="${esc(p || "모두 같게")} ${F} ${k}" value="${val(f, k)}"></td>`; }).join("")).join("");
-  document.getElementById("goals").innerHTML = `<p class="muted" style="margin-top:0"><b>${GROUPS.find(([g]) => g === group)[1]}</b> · 다른 과정은 위의 탭에서 고르세요. 적으면 바로 저장됩니다. '전체'에는 OS/NS와 GS/CS를 더한 수가 나오고, 비워 두면 괄호가 나오지 않습니다.</p>
+  document.getElementById("goals").innerHTML = `<p class="muted" style="margin-top:0"><b>${GROUPS.find(([g]) => g === group)[1]}</b> · 다른 과정은 위의 탭에서 고르세요. 적으면 바로 저장됩니다. '전체'에는 OS/NS와 GS/CS를 더한 수가 나오고, 비워 두면 (–)로 나옵니다.</p>
     <div class="scroll"><table class="goals">
       <tr><th rowspan="2">이름</th>${FIELDS.map((f, i) => `<th colspan="4" class="${i ? "f2" : ""}">${f}</th>`).join("")}</tr>
       <tr>${FIELDS.map((f, i) => ROLES.map(([k], j) => `<th class="${i && !j ? "f2" : ""}">${k}</th>`).join("")).join("")}</tr>
