@@ -88,6 +88,7 @@ const EMPTY = { field: "", chart: "", pet: "", role: "", proc: "" };
    이름이 곧 기록 이름이라 지우지 않고 비워 둔다. 예전 화면이 모르고 지우지 않게 케이스와 다른 저장소(casegoal)에 둔다 */
 const GOAL_KEY = { "OS/NS": "os", "GS/CS": "gs" };
 const isAdmin = () => Shared.user?.role === "admin";
+const hasGoal = () => group === "y1" || group === "y2";   // 박사과정(과 기타)은 채워야 하는 수가 없다
 const goals = () => Store.get("casegoal", { items: [] }).items || [];
 /* 고른 분야의 채워야 하는 수. '전체'는 두 분야를 더한다. 정하지 않았으면 null */
 function goalOf(gs, name, role) {
@@ -146,7 +147,7 @@ function renderSummary() {
   const cell = (v, cls = "") => `<td class="num ${v ? "" : "zero"} ${cls}">${v}</td>`;
   const gs = goals();
   /* 11(12): 지금 수(채워야 하는 수). 다 채웠으면 초록, 모자라면 빨강. 아직 정하지 않았으면 11(–) */
-  const goalCell = (v, g) => g == null ? `<td class="num ${v ? "" : "zero"}">${v}<small class="unset">(–)</small></td>` : `<td class="num ${v >= g ? "met" : "short"}">${v}<small>(${g})</small></td>`;
+  const goalCell = (v, g) => !hasGoal() ? cell(v) : g == null ? `<td class="num ${v ? "" : "zero"}">${v}<small class="unset">(–)</small></td>` : `<td class="num ${v >= g ? "met" : "short"}">${v}<small>(${g})</small></td>`;
   const row = (by) => ROLES.map(([k]) => by ? goalCell(n(by, k), goalOf(gs, by, k)) : cell(n(by, k))).join("") + cell(n(by), "total");
   document.getElementById("summary").innerHTML = `<h2>사람별 케이스 수</h2>
     <div class="tabs no-print">
@@ -159,20 +160,21 @@ function renderSummary() {
       ${people(all).map((p) => `<tr class="clickable ${who === p ? "selected" : ""}" data-act="who" data-v="${esc(p)}"><td class="nowrap"><b>${esc(p)}</b></td>${row(p)}</tr>`).join("")}
       <tr class="sum"><td>합계</td>${row("")}</tr>
     </table></div>
-    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 그 사람의 케이스만 보입니다. 괄호 안은 채워야 하는 수이고, 채웠으면 초록색, 모자라면 빨간색입니다.${people(all).some((p) => ROLES.some(([k]) => goalOf(gs, p, k) == null)) ? ` (–)는 아직 정하지 않은 것입니다${isAdmin() ? ". 바로 아래 '채워야 하는 수 정하기'에 적으면 나옵니다" : ""}.` : ""}</p>`;
+    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 그 사람의 케이스만 보입니다.${!hasGoal() ? "" : ` 괄호 안은 채워야 하는 수이고, 채웠으면 초록색, 모자라면 빨간색입니다.${people(all).some((p) => ROLES.some(([k]) => goalOf(gs, p, k) == null)) ? ` (–)는 아직 정하지 않은 것입니다${isAdmin() ? ". 바로 아래 '채워야 하는 수 정하기'에 적으면 나옵니다" : ""}.` : ""}`}</p>`;
 }
 
 let goalSeen = false;
 /* 채워야 하는 수를 적는 표 (관리자만). 위에서 고른 탭의 사람들이 나온다 */
 function renderGoals() {
-  document.getElementById("goalCard").hidden = !isAdmin();
-  if (!isAdmin()) return;
+  const show = isAdmin() && hasGoal();
+  document.getElementById("goalCard").hidden = !show;
+  if (!show) return;
   if (!goalSeen) { goalSeen = true; document.getElementById("goalCard").open = !goals().length; }   // 하나도 정하지 않았으면 펼쳐 둔다
   const gs = goals(), ps = people(items()), get = (p, f, k) => gs.find((x) => x.id === p)?.[f]?.[k] ?? "";
   const same = (f, k) => { const v = new Set(ps.map((p) => get(p, f, k))); return v.size === 1 ? [...v][0] : ""; };
   const line = (p, val) => FIELDS.map((F) => ROLES.map(([k], i) => { const f = GOAL_KEY[F];
     return `<td class="${i || f === "os" ? "" : "f2"}"><input type="number" min="0" max="999" inputmode="numeric" id="goal-${f}-${k}-${esc(p)}" data-goal="${esc(p)}" data-f="${f}" data-k="${k}" aria-label="${esc(p || "모두 같게")} ${F} ${k}" value="${val(f, k)}"></td>`; }).join("")).join("");
-  document.getElementById("goals").innerHTML = `<p class="muted" style="margin-top:0"><b>${GROUPS.find(([g]) => g === group)[1]}</b> · 다른 과정은 위의 탭에서 고르세요. 적으면 바로 저장됩니다. '전체'에는 OS/NS와 GS/CS를 더한 수가 나오고, 비워 두면 (–)로 나옵니다.</p>
+  document.getElementById("goals").innerHTML = `<p class="muted" style="margin-top:0"><b>${GROUPS.find(([g]) => g === group)[1]}</b> · 다른 연차는 위의 탭에서 고르세요. 적으면 바로 저장됩니다. '전체'에는 OS/NS와 GS/CS를 더한 수가 나오고, 비워 두면 (–)로 나옵니다.</p>
     <div class="scroll"><table class="goals">
       <tr><th rowspan="2">이름</th>${FIELDS.map((f, i) => `<th colspan="4" class="${i ? "f2" : ""}">${f}</th>`).join("")}</tr>
       <tr>${FIELDS.map((f, i) => ROLES.map(([k], j) => `<th class="${i && !j ? "f2" : ""}">${k}</th>`).join("")).join("")}</tr>
