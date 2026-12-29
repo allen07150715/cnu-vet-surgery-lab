@@ -11,9 +11,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
 <title>케이스</title>
-<link rel="stylesheet" href="assets/style.css?v=261229a">
-<script src="assets/app.js?v=261229a"></script>
-<script src="assets/shared.js?v=261229a"></script>
+<link rel="stylesheet" href="assets/style.css?v=261229b">
+<script src="assets/app.js?v=261229b"></script>
+<script src="assets/shared.js?v=261229b"></script>
 <style>
   .nowrap { white-space: nowrap; }
   .scroll { overflow-x: auto; }
@@ -21,6 +21,11 @@
   .num, th.num { text-align: center; width: 64px; }
   td.num { font-weight: 700; color: var(--navy); font-size: 1rem; }
   td.num.zero { color: #b4bcc5; font-weight: 400; }
+  td.num.met { color: #1b7f4b; } td.num.short { color: var(--red); }
+  td.num small { font-size: .82em; font-weight: 600; }
+  .goals th, .goals td { text-align: center; padding: 6px 4px; } .goals th:first-child, .goals td:first-child { text-align: left; } .goals tr:nth-child(2) th { text-align: center; }
+  .goals input { width: 54px; text-align: center; padding: 6px 2px; } .goals .f2 { border-left: 1px solid var(--line); }
+  .goals tr.same td { background: #fafbfc; }
   tr.sum td { background: #fafbfc; font-weight: 700; }
   td.total, th.total { border-left: 1px solid var(--line); }
   .role { display: inline-block; min-width: 26px; text-align: center; font-weight: 700; font-size: .85rem; padding: 2px 7px; border-radius: 6px; }
@@ -33,7 +38,7 @@
   button.chip { padding: 7px 14px; }
   .tabs { display: grid; gap: 8px; margin-bottom: 12px; }
   .err { color: var(--red); font-size: .88rem; margin: 0 0 10px; }
-  @media (max-width: 600px) { .num, th.num { width: 40px; }
+  @media (max-width: 600px) { .num, th.num { width: 40px; } #summary th, #summary td { padding-left: 3px; padding-right: 3px; } #summary td.num { font-size: .88rem; white-space: nowrap; }
     .roles tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); } .roles tr:first-child { display: none; } .roles tr:last-child { border: 0; }
     .roles td { display: inline; border: 0; padding: 0 4px 0 0; } .roles td:nth-child(3), .roles td:nth-child(4) { display: block; margin-top: 4px; }
     .roles td:nth-child(4)::before { content: "해당하는 경우: "; color: var(--muted); }
@@ -50,9 +55,13 @@
     </div>
     <div class="toolbar no-print"><button onclick="window.print()">인쇄</button></div>
   </div>
-  <div class="card" id="roles"></div>
-  <div class="card no-print" id="form" hidden></div>
   <div class="card" id="summary"></div>
+  <details class="card no-print" id="goalCard" hidden>
+    <summary><b>채워야 하는 수 정하기</b> <span class="muted">· 관리자만</span></summary>
+    <div id="goals" style="margin-top:12px"></div>
+  </details>
+  <div class="card no-print" id="form" hidden></div>
+  <div class="card" id="roles"></div>
   <div class="card" id="list"></div>
 </main>
 
@@ -75,6 +84,17 @@ const ROLES = [
 const needProc = (role) => role === "P" || role === "L";
 const EMPTY = { field: "", chart: "", pet: "", role: "", proc: "" };
 
+/* 채워야 하는 수: 관리자가 사람마다 분야별로 정한다. 기록 하나 = 한 사람: {id: 이름, os: {B,P,L,A}, gs: {B,P,L,A}, by, at} (빈칸은 null)
+   이름이 곧 기록 이름이라 지우지 않고 비워 둔다. 예전 화면이 모르고 지우지 않게 케이스와 다른 저장소(casegoal)에 둔다 */
+const GOAL_KEY = { "OS/NS": "os", "GS/CS": "gs" };
+const isAdmin = () => Shared.user?.role === "admin";
+const goals = () => Store.get("casegoal", { items: [] }).items || [];
+/* 고른 분야의 채워야 하는 수. '전체'는 두 분야를 더한다. 정하지 않았으면 null */
+function goalOf(gs, name, role) {
+  const g = gs.find((x) => x.id === name);
+  const v = (field ? [field] : FIELDS).map((f) => g?.[GOAL_KEY[f]]?.[role]).filter((x) => x != null);
+  return v.length ? v.reduce((a, b) => a + b, 0) : null;
+}
 const items = () => Store.get("cases", { items: [] }).items || [];
 const me = () => Shared.user?.name || "";
 const canWrite = () => WRITERS.includes(me());
@@ -124,7 +144,10 @@ const tab = (act, v, label, on) => `<button type="button" class="chip ${on === v
 function renderSummary() {
   const all = items(), view = inView(all), n = (by, role) => view.filter((x) => (!by || x.by === by) && (!role || x.role === role)).length;
   const cell = (v, cls = "") => `<td class="num ${v ? "" : "zero"} ${cls}">${v}</td>`;
-  const row = (by) => ROLES.map(([k]) => cell(n(by, k))).join("") + cell(n(by), "total");
+  const gs = goals();
+  /* 11(12): 지금 수(채워야 하는 수). 다 채웠으면 초록, 모자라면 빨강 */
+  const goalCell = (v, g) => g == null ? cell(v) : `<td class="num ${v >= g ? "met" : "short"}">${v}<small>(${g})</small></td>`;
+  const row = (by) => ROLES.map(([k]) => by ? goalCell(n(by, k), goalOf(gs, by, k)) : cell(n(by, k))).join("") + cell(n(by), "total");
   document.getElementById("summary").innerHTML = `<h2>사람별 케이스 수</h2>
     <div class="tabs no-print">
       <div class="chips">${GROUPS.filter(([g]) => g !== "etc" || all.some((x) => groupOf(x.by) === g)).map(([g, t]) => tab("group", g, t, group)).join("")}</div>
@@ -136,7 +159,39 @@ function renderSummary() {
       ${people(all).map((p) => `<tr class="clickable ${who === p ? "selected" : ""}" data-act="who" data-v="${esc(p)}"><td class="nowrap"><b>${esc(p)}</b></td>${row(p)}</tr>`).join("")}
       <tr class="sum"><td>합계</td>${row("")}</tr>
     </table></div>
-    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 그 사람의 케이스만 보입니다.</p>`;
+    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 그 사람의 케이스만 보입니다.${people(all).some((p) => ROLES.some(([k]) => goalOf(gs, p, k) != null)) ? " 괄호 안은 채워야 하는 수이고, 채웠으면 초록색, 모자라면 빨간색입니다." : ""}</p>`;
+}
+
+/* 채워야 하는 수를 적는 표 (관리자만). 위에서 고른 탭의 사람들이 나온다 */
+function renderGoals() {
+  document.getElementById("goalCard").hidden = !isAdmin();
+  if (!isAdmin()) return;
+  const gs = goals(), ps = people(items()), get = (p, f, k) => gs.find((x) => x.id === p)?.[f]?.[k] ?? "";
+  const same = (f, k) => { const v = new Set(ps.map((p) => get(p, f, k))); return v.size === 1 ? [...v][0] : ""; };
+  const line = (p, val) => FIELDS.map((F) => ROLES.map(([k], i) => { const f = GOAL_KEY[F];
+    return `<td class="${i || f === "os" ? "" : "f2"}"><input type="number" min="0" max="999" inputmode="numeric" id="goal-${f}-${k}-${esc(p)}" data-goal="${esc(p)}" data-f="${f}" data-k="${k}" aria-label="${esc(p || "모두 같게")} ${F} ${k}" value="${val(f, k)}"></td>`; }).join("")).join("");
+  document.getElementById("goals").innerHTML = `<p class="muted" style="margin-top:0"><b>${GROUPS.find(([g]) => g === group)[1]}</b> · 다른 과정은 위의 탭에서 고르세요. 적으면 바로 저장됩니다. '전체'에는 OS/NS와 GS/CS를 더한 수가 나오고, 비워 두면 괄호가 나오지 않습니다.</p>
+    <div class="scroll"><table class="goals">
+      <tr><th rowspan="2">이름</th>${FIELDS.map((f, i) => `<th colspan="4" class="${i ? "f2" : ""}">${f}</th>`).join("")}</tr>
+      <tr>${FIELDS.map((f, i) => ROLES.map(([k], j) => `<th class="${i && !j ? "f2" : ""}">${k}</th>`).join("")).join("")}</tr>
+      <tr class="same"><td class="nowrap">모두 같게</td>${line("", same)}</tr>
+      ${ps.map((p) => `<tr><td class="nowrap"><b>${esc(p)}</b></td>${line(p, (f, k) => get(p, f, k))}</tr>`).join("")}
+    </table></div>`;
+}
+function setGoal(el) {
+  if (!isAdmin()) return;
+  const { goal, f, k } = el.dataset, t = el.value.trim();
+  const v = t === "" ? null : Math.min(999, Math.max(0, Math.round(Number(t) || 0)));
+  if (!goal && v == null) return scheduleRender(() => keepFocus(renderGoals));   // '모두 같게'를 비워도 적어 둔 수는 지우지 않는다
+  const st = Store.get("casegoal", { items: [] }), now = new Date().toISOString();
+  st.items ||= [];
+  (goal ? [goal] : people(items())).forEach((p) => {
+    let g = st.items.find((x) => x.id === p);
+    if (!g) st.items.push(g = { id: p, os: {}, gs: {} });
+    (g[f] ||= {})[k] = v; g.by = me(); g.at = now;
+  });
+  Store.set("casegoal", st);
+  scheduleRender(() => keepFocus(() => { renderSummary(); renderGoals(); }));
 }
 
 function renderList() {
@@ -157,11 +212,11 @@ function render() {
     who = canWrite() ? me() : "";
     if (who) group = groupOf(who);
   }
-  renderSummary(); renderList();
+  renderSummary(); renderGoals(); renderList();
 }
 
 document.addEventListener("input", (e) => { const k = e.target.dataset?.d; if (k) draft[k] = e.target.value; });
-document.addEventListener("change", (e) => { if (e.target.id === "whoSel") { who = e.target.value; render(); } });
+document.addEventListener("change", (e) => { if (e.target.id === "whoSel") { who = e.target.value; render(); } else if (e.target.dataset?.goal != null) setGoal(e.target); });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.dataset?.d) { e.preventDefault(); add(); } });
 
 function add() {
@@ -182,7 +237,10 @@ bindActions({
   cancel() { draft = { ...EMPTY }; editing = null; err = ""; renderForm(); renderList(); },
   group(d) { if (group !== d.v) { group = d.v; who = ""; } render(); },
   field(d) { field = d.v; render(); },
-  who(d) { who = who === d.v ? "" : d.v; render(); },
+  who(d) {
+    who = who === d.v ? "" : d.v; render();
+    if (who) document.getElementById("list").scrollIntoView({ behavior: "smooth", block: "start" });   // 목록이 한참 아래에 있다
+  },
   edit(d) {
     const x = items().find((i) => i.id === d.id);
     if (!x || !canEdit(x)) return;
@@ -202,7 +260,7 @@ bindActions({
     save((l) => l.filter((x) => !(x.id === d.id && canEdit(x))));
   },
 });
-addEventListener("storage", (e) => { if (e.key === "lab:cases") scheduleRender(render); });
+addEventListener("storage", (e) => { if (e.key === "lab:cases" || e.key === "lab:casegoal") scheduleRender(() => keepFocus(render)); });
 document.addEventListener("DOMContentLoaded", () => { renderRoles(); renderForm(); render(); });
 </script>
 </body>

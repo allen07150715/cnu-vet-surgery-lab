@@ -254,6 +254,11 @@ function caseAllowed_(me, it, cur) {
   if (cur && !cur.del && byOf(cur.v) !== me.name) return false;
   return it.del ? true : byOf(it.v) === me.name;
 }
+// 케이스에서 사람별로 채워야 하는 수: 관리자만 정한다. 지울 때는 값을 비워 쓴다
+function goalAllowed_(me, it) {
+  if (it.k.indexOf("casegoal/") !== 0) return true;
+  return me.role === "admin" && !it.del;
+}
 // 석사평가표: 교수님이면 누구나 모든 칸을 적고 고칠 수 있다 (관리자도 대신 적지 못한다). 보는 것은 회원 모두 할 수 있다
 // 기록 이름은 "학기_학생_항목". 지울 때는 값을 비워 쓴다 (이름은 assets/app.js 의 PROFESSORS 와, 항목은 evaluation.html 의 ITEMS 와 같게)
 const EVAL_PROFS = ["정성목", "김대현", "이해범", "정재민"];
@@ -292,8 +297,8 @@ function push_(me, items) {
     items.forEach(function (it) {
       if (!it || !it.k) return;
       const watch = it.k.indexOf("cadaver/reports/") === 0 || it.k.indexOf("preop/lists/") === 0 || it.k.indexOf("cadfb/items/") === 0;
-      const cur = rowOf[it.k] && (watch || it.k.indexOf("grad/") === 0 || it.k.indexOf("cases/") === 0 || it.k.indexOf("evals/") === 0) ? readRow_(sh, rowOf[it.k]) : null;
-      if (!gradAllowed_(me, it, cur) || !fbAllowed_(me, it, cur) || !caseAllowed_(me, it, cur) || !evalAllowed_(me, it)) {
+      const cur = rowOf[it.k] && (watch || it.k.indexOf("grad/") === 0 || it.k.indexOf("cases/") === 0 || it.k.indexOf("casegoal/") === 0 || it.k.indexOf("evals/") === 0) ? readRow_(sh, rowOf[it.k]) : null;
+      if (!gradAllowed_(me, it, cur) || !fbAllowed_(me, it, cur) || !caseAllowed_(me, it, cur) || !goalAllowed_(me, it) || !evalAllowed_(me, it)) {
         denied.push(cur && !cur.del ? { k: it.k, v: cur.v } : { k: it.k, del: true });
         return;
       }
