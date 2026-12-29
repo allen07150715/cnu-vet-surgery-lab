@@ -15,28 +15,12 @@
 <script src="assets/app.js?v=261229b"></script>
 <script src="assets/photos.js?v=261229b"></script>
 <script src="assets/shared.js?v=261229b"></script>
-<script src="assets/files.js?v=261229b"></script>
+<script src="assets/papers.js?v=261229b"></script>
 <style>
   .stage-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 6px; }
   .stage-group .g-label { font-size: .8rem; font-weight: 600; color: var(--navy); }
   .stage-group .stepper { margin-top: 0; }
   @media (max-width: 760px) { .stage-group { grid-template-columns: 1fr; gap: 2px; } }
-  .topics { table-layout: fixed; }
-  .topics th:nth-child(1) { width: 92px; } .topics th:nth-child(2) { width: 64px; }
-  .topics td { vertical-align: top; overflow-wrap: anywhere; }
-  .topic + .topic { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
-  .topic .badge { margin-left: 4px; }
-  .topics td.clickable { cursor: pointer; } .topics td.clickable:hover { background: #f4f8fb; }
-  .drafts { margin-top: 4px; font-size: .88rem; cursor: default; }
-  .draft { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; }
-  .draft .get { text-align: left; padding-left: 0; color: var(--navy); text-decoration: underline; overflow-wrap: anywhere; min-width: 0; } .draft small { flex: none; color: var(--muted); }
-  .drafts summary { color: var(--muted); font-size: .82rem; cursor: pointer; }
-  .drafts .busy { margin: 4px 0 0; color: var(--teal); }
-  @media (max-width: 600px) {
-    .topics tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); } .topics tr.head { display: none; }
-    .topics td { display: block; border: 0; padding: 2px 6px; } .topics td.who { display: inline-block; }
-    .topics td[data-label] { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: baseline; }
-    .topics td[data-label]::before { content: attr(data-label); font-size: .8rem; color: var(--muted); } .topics .topic { grid-column: 2; } }
 </style>
 </head>
 <body>
@@ -57,6 +41,7 @@
     <span class="shared-only">기록은 연구실 공유 저장소에 저장되어 연구실 사람들이 함께 보고 고칩니다.</span>
     <span class="shared-only">각자 <b>자기 기록만</b> 고칠 수 있고, 다른 사람 기록은 볼 수만 있습니다.</span>
     졸업 기준이 바뀌면 아래 <b>요건 설정</b>에서 고칠 수 있습니다<span class="shared-only"> (관리자만)</span>.
+    논문 주제와 초안 파일은 <a href="papers.html"><b>논문</b></a> 탭에서 모아 봅니다.
   </div>
 
   <details class="card no-print">
@@ -69,25 +54,10 @@
     <div id="overview"></div>
   </div>
 
-  <div class="card">
-    <h2>연구 주제 한눈에 보기</h2>
-    <div id="topics"></div>
-  </div>
-
   <div id="detail"></div>
 </main>
 
 <script>
-/* 논문 작성 단계: 학위논문 연구와 케이스 논문이 함께 쓴다 */
-const WRITE_STAGES = ["Draft 초안 작성 중", "최종 Submission 준비 중", "Revision 1차 중", "투고 완료"];
-const WRITE_DONE = WRITE_STAGES.length - 1;
-/* 학위논문 연구: 연구 → 논문 작성 → 학위 심사 순서로 이어진 한 줄의 단계 */
-const THESIS_GROUPS = [
-  { label: "연구", stages: ["주제 확정", "실험 계획 완료", "IACUC 승인", "예비실험 예정", "예비실험 완료", "본실험 진행 중", "실험 완료", "데이터 분석"] },
-  { label: "논문 작성", stages: WRITE_STAGES },
-  { label: "학위 심사", stages: ["학위논문 심사", "최종 제출"] },
-];
-const THESIS_STAGES = THESIS_GROUPS.flatMap((g) => g.stages);
 const THESIS_WRITE_DONE = THESIS_STAGES.indexOf("투고 완료");
 const DEGREES = ["미정", "석사", "박사", "석박사통합"];
 const FIRST_AUTHOR = ["제1저자", "공동 제1저자"];
@@ -115,8 +85,6 @@ const DEFAULT = {
   filter: "",
 };
 
-/* 케이스 논문 한 편 (stage -1 = 시작 전) */
-const newPaper = () => ({ id: uid(), title: "", journal: "", role: "제1저자", stage: -1, sci: false });
 function newStudent(r = {}) {
   return { id: uid(), name: r.name || "", year: r.year || 1, advisor: r.advisor || "",
     degree: r.degree || "미정", entry: "", presentations: [], papers: [],
@@ -126,9 +94,6 @@ function newStudent(r = {}) {
 let S = Store.get("grad", DEFAULT);
 /* 고칠 수 있는 범위: 관리자는 모두, 다른 사람은 이름이 내 계정 이름과 같은 학생(나)만.
    요건 설정·학생 추가·삭제는 관리자만 한다. 공유 저장소도 같은 규칙으로 막는다 */
-const ME = () => Shared.user;
-const isAdmin = () => !Shared.on || ME()?.role === "admin";
-const canEdit = (st) => !!st && (isAdmin() || (!!ME() && st.name === ME().name));
 const MANAGE = isAdmin();   // 예전 기록 고치기·명단 반영은 관리자 기기에서만 한다
 if (MANAGE) {
 /* 예전 버전으로 저장돼 있으면 국내·국제 구분을 '학회 발표·포스터' 하나로 합친다 */
@@ -195,9 +160,6 @@ rosterStudents().forEach((r) => {
 });
 }
 const save = () => { Store.set("grad", S); keepFocus(render); };
-/* 졸업생(assets/app.js 의 GRADUATES)은 기록을 지우지 않고 화면에서만 뺀다 */
-const current = () => S.students.filter((s) => !GRADUATES.includes(s.name));
-const student = (id) => current().find((s) => s.id === id);
 
 function stats(st) {
   const need = S.settings.needs[st.degree] || { pres: {}, papers: 0 };
@@ -258,18 +220,6 @@ function renderSettings() {
 }
 
 /* ---------- 전체 현황 ---------- */
-/* 연차로만 나눠 본다 (예전에 소속으로 골라 둔 필터는 '전체'로 본다). 전체 현황과 연구 주제 표가 함께 쓴다 */
-function yearView() {
-  const years = [...new Set(current().map((s) => String(s.year)))].sort((a, b) => b - a);
-  const filter = years.includes(String(S.filter)) ? String(S.filter) : "";
-  return {
-    shown: current().filter((s) => !filter || String(s.year) === filter).sort((a, b) => b.year - a.year),
-    chips: `<div class="chips no-print" style="margin-bottom:12px">
-      ${["", ...years].map((y) => `<span class="chip ${filter === y ? "on" : ""}" data-act="filter" data-g="${y}">${y ? `${y}년차` : "전체"}</span>`).join("")}
-    </div>`,
-  };
-}
-const meBadge = (st) => (Shared.on && ME() && st.name === ME().name ? ` <span class="badge ok">나</span>` : "");
 function renderOverview() {
   const box = document.getElementById("overview");
   if (!S.students.length) {
@@ -298,76 +248,6 @@ function renderOverview() {
     }).join("")}
   </table></div>
   <p class="muted no-print">행을 누르면 아래에서 학생별 내용을 ${isAdmin() ? "고칠" : "볼"} 수 있습니다.${isAdmin() ? "" : " 내 기록(<b>나</b> 표시)만 고칠 수 있습니다."}</p>`;
-}
-
-/* ---------- 논문 초안 파일: 학위논문(thesis.files)과 케이스 논문(papers[].files)에 목록만 적고,
-   내용은 사진과 같은 저장소에 둔다. 받는 것은 모두, 올리고 지우는 것은 본인과 관리자만 ---------- */
-const draftKey = (f) => `draft:${f.id}`;
-const draftsOf = (st) => [st.thesis, ...st.papers].flatMap((o) => o.files || []);
-/* 파일이 붙는 곳: "thesis", 케이스 논문 id, 또는 "new"(아직 적은 케이스 논문이 없을 때) */
-const draftOwner = (st, w) => (w === "thesis" ? st.thesis : st.papers.find((p) => p.id === w));
-let busy = null;   // 올리거나 받는 중: { at: "학생/붙는 곳", text }
-function setBusy(at, text) {
-  const el = at && busy?.at === at && document.getElementById("draftBusy");
-  busy = at ? { at, text } : null;
-  if (el) el.textContent = text; else keepFocus(renderTopics);
-}
-const dropFiles = (files) => files.forEach((f) => PhotoDB.set(draftKey(f), null).catch(() => {}));
-function draftBox(st, w) {
-  const files = [...(draftOwner(st, w)?.files || [])].reverse(), at = `${st.id}/${w}`, edit = canEdit(st), off = busy ? "disabled" : "";
-  const row = (f) => `<div class="draft"><button class="link get" data-act="draftGet" data-id="${st.id}" data-w="${w}" data-f="${f.id}" title="눌러서 받기" ${off}>⬇ ${esc(f.name)}</button>
-    <small>${fmtSize(f.size)} · ${new Date(f.at).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}</small>
-    ${edit ? `<button class="link no-print" data-act="draftDel" data-id="${st.id}" data-w="${w}" data-f="${f.id}" title="초안 삭제" ${off}>✕</button>` : ""}</div>`;
-  if (!files.length && !edit) return "";
-  return `<div class="drafts" data-act="none">${files.length ? row(files[0]) : ""}
-    ${files.length > 1 ? `<details><summary>이전 초안 ${files.length - 1}개</summary>${files.slice(1).map(row).join("")}</details>` : ""}
-    ${busy?.at === at ? `<p class="busy" id="draftBusy">${esc(busy.text)}</p>` : ""}
-    ${edit ? `<button class="small no-print" data-act="draftPick" data-id="${st.id}" data-w="${w}" ${off}>초안 올리기</button>` : ""}</div>`;
-}
-async function draftUpload(id, w, list) {
-  let at = `${id}/${w}`;
-  const todo = [...list].filter((f) => f.size > 0 && f.size <= BIG_MAX);
-  const bad = [...list].filter((f) => !todo.includes(f)).map((f) => `· ${f.name} (${f.size ? "10GB가 넘습니다" : "빈 파일입니다"})`);
-  if (busy) return;
-  for (const [n, file] of todo.entries()) {
-    const label = `${todo.length > 1 ? `${n + 1} / ${todo.length} ` : ""}${file.name}`;
-    setBusy(at, `올리는 중… ${label}`);
-    const f = { id: uid() + uid(), name: file.name || "초안", type: file.type || "application/octet-stream", size: file.size, at: new Date().toISOString(), who: ME()?.name || "" };
-    try {
-      if (await uploadStored(draftKey(f), file, (p) => setBusy(at, `올리는 중… ${label} · ${Math.floor(p * 100)}% · 이 창을 닫지 마세요`))) f.big = true;
-      const st = student(id);   // 올리는 동안 다른 곳에서 고쳤을 수 있어 다시 찾는다
-      let o = st && draftOwner(st, w);
-      if (st && w === "new") {   // 적어 둔 케이스 논문이 없으면 빈 논문 한 편에 붙인다
-        o = st.papers[0];
-        if (!o) st.papers.push(o = newPaper());
-      }
-      if (!o) { dropFiles([f]); throw new Error("논문 기록이 지워져 올리지 못했습니다."); }
-      (o.files ||= []).push(f);
-      if (w === "new") { w = o.id; at = `${id}/${w}`; }
-      Store.set("grad", S);
-    } catch (e) { console.warn(e); bad.push(`· ${file.name} (${/^[가-힣]/.test(e.message) ? e.message : "인터넷 연결을 확인하고 다시 올려 주세요"})`); }
-  }
-  busy = null; keepFocus(render);
-  if (bad.length) alert(`올리지 못한 파일이 있습니다:\n${bad.join("\n")}`);
-}
-addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });
-
-/* ---------- 연구 주제 한눈에 보기: 학위논문 주제와 케이스 논문 제목, 초안 파일을 모아 보여 준다 ---------- */
-function renderTopics() {
-  const { shown, chips } = yearView();
-  const topic = (st, w, title, stages, i) => `<div class="topic">${title.trim() ? esc(title.trim()) : `<span class="muted">주제 미입력</span>`}${i >= 0 ? ` <span class="badge ${i === stages.length - 1 ? "ok" : ""}">${stages[i]}</span>` : ""}${draftBox(st, w)}</div>`;
-  document.getElementById("topics").innerHTML = !shown.length ? `<div class="empty">아직 등록된 학생이 없습니다.</div>` : `${chips}
-    <table class="topics">
-      <tr class="head"><th>이름</th><th>연차</th><th>학위논문 연구 주제</th><th>케이스 논문 연구 주제</th></tr>
-      ${shown.map((st) => {
-        const ps = st.papers.filter((p) => p.stage >= 0 || p.title.trim() || p.files?.length);
-        return `<tr class="${S.selected === st.id ? "selected" : ""}">
-          <td class="who"><b>${esc(st.name) || "(이름 없음)"}</b>${meBadge(st)}</td><td class="who">${st.year}년차</td>
-          <td class="clickable" data-label="학위논문" data-act="jump" data-id="${st.id}" data-to="thesisCard">${topic(st, "thesis", st.thesis.title || "", THESIS_STAGES, st.thesis.stage)}</td>
-          <td class="clickable" data-label="케이스 논문" data-act="jump" data-id="${st.id}" data-to="caseCard">${ps.length ? ps.map((p) => topic(st, p.id, p.title, WRITE_STAGES, p.stage)).join("") : topic(st, "new", "", WRITE_STAGES, -1)}</td></tr>`;
-      }).join("")}
-    </table>
-    <p class="muted no-print" style="margin-bottom:0">학생별 내용의 <b>학위논문 주제</b>와 <b>케이스 논문 제목</b> 칸에 적은 것이 나옵니다. 주제를 누르면 그 칸으로 갑니다.<br>초안은 파일 이름을 누르면 받아집니다. 초안을 올리고 지우는 것은 본인과 관리자만 할 수 있습니다.</p>`;
 }
 
 /* ---------- 학생 상세 ---------- */
@@ -478,7 +358,7 @@ function renderDetail() {
 }
 
 function render() {
-  renderSettings(); renderOverview(); renderTopics(); renderDetail();
+  renderSettings(); renderOverview(); renderDetail();
   document.querySelectorAll(".admin-only").forEach((el) => (el.hidden = !isAdmin()));
 }
 
@@ -530,27 +410,6 @@ bindActions({
     const th = student(S.selected).thesis; const i = Number(d.i);
     th.stage = th.stage === i ? i - 1 : i; save();
   },
-  none() {},   // 초안 칸의 빈 곳을 눌렀을 때 주제 칸으로 넘어가지 않게 한다
-  draftPick(d) {
-    if (busy || !canEdit(student(d.id))) return;
-    const input = document.createElement("input");
-    input.type = "file"; input.multiple = true;
-    input.onchange = () => draftUpload(d.id, d.w, input.files);
-    input.click();
-  },
-  async draftGet(d) {
-    const st = student(d.id), f = st && draftOwner(st, d.w)?.files?.find((x) => x.id === d.f), at = `${d.id}/${d.w}`;
-    if (busy || !f) return;
-    setBusy(at, `받는 중… ${f.name}`);
-    try { await downloadStored(draftKey(f), f, (p) => setBusy(at, `받는 중… ${f.name} · ${Math.floor(p * 100)}% · 이 창을 닫지 마세요`)); }
-    catch (e) { alert(e.message); }
-    setBusy(null);
-  },
-  draftDel(d) {
-    const st = student(d.id), o = st && draftOwner(st, d.w), f = o?.files?.find((x) => x.id === d.f);
-    if (busy || !f || !canEdit(st) || !confirm(`'${f.name}' 초안을 삭제할까요?`)) return;
-    o.files = o.files.filter((x) => x.id !== f.id); dropFiles([f]); save();
-  },
   addPresType() {
     const id = uid(); S.settings.presTypes.push({ id, label: "새 발표 구분" });
     DEGREES.forEach((g) => (S.settings.needs[g].pres[id] = 0)); save();
@@ -571,7 +430,11 @@ bindActions({
 addEventListener("storage", (e) => { if (e.key === "lab:grad" && e.newValue) { S = Store.get("grad", DEFAULT); keepFocus(render); } });
 /* 처음 들어오면 내 기록을 열어 둔다 */
 if (Shared.on && ME() && !S.selected) S.selected = S.students.find((s) => s.name === ME().name)?.id || null;
-document.addEventListener("DOMContentLoaded", render);
+document.addEventListener("DOMContentLoaded", () => {
+  render();
+  /* 논문 탭에서 주제를 눌러 왔으면 그 칸으로 내려간다 */
+  if (["#thesisCard", "#caseCard"].includes(location.hash)) setTimeout(() => document.querySelector(location.hash)?.scrollIntoView({ block: "start" }), 0);
+});
 /* 아무도 아직 저장하지 않았으면 명단으로 만든 기본 기록을 저장해 모두가 같은 기록을 쓰게 한다 */
 Shared.afterSync(() => { if (!localStorage.getItem("lab:grad")) Store.set("grad", S); });
 </script>
