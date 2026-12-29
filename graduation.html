@@ -195,7 +195,9 @@ rosterStudents().forEach((r) => {
 });
 }
 const save = () => { Store.set("grad", S); keepFocus(render); };
-const student = (id) => S.students.find((s) => s.id === id);
+/* 졸업생(assets/app.js 의 GRADUATES)은 기록을 지우지 않고 화면에서만 뺀다 */
+const current = () => S.students.filter((s) => !GRADUATES.includes(s.name));
+const student = (id) => current().find((s) => s.id === id);
 
 function stats(st) {
   const need = S.settings.needs[st.degree] || { pres: {}, papers: 0 };
@@ -258,10 +260,10 @@ function renderSettings() {
 /* ---------- 전체 현황 ---------- */
 /* 연차로만 나눠 본다 (예전에 소속으로 골라 둔 필터는 '전체'로 본다). 전체 현황과 연구 주제 표가 함께 쓴다 */
 function yearView() {
-  const years = [...new Set(S.students.map((s) => String(s.year)))].sort((a, b) => b - a);
+  const years = [...new Set(current().map((s) => String(s.year)))].sort((a, b) => b - a);
   const filter = years.includes(String(S.filter)) ? String(S.filter) : "";
   return {
-    shown: S.students.filter((s) => !filter || String(s.year) === filter).sort((a, b) => b.year - a.year),
+    shown: current().filter((s) => !filter || String(s.year) === filter).sort((a, b) => b.year - a.year),
     chips: `<div class="chips no-print" style="margin-bottom:12px">
       ${["", ...years].map((y) => `<span class="chip ${filter === y ? "on" : ""}" data-act="filter" data-g="${y}">${y ? `${y}년차` : "전체"}</span>`).join("")}
     </div>`,
