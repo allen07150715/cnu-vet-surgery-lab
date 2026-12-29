@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="외과 연구실">
-<title>케이스 수 조사</title>
-<link rel="stylesheet" href="assets/style.css?v=261227a">
-<script src="assets/app.js?v=261227a"></script>
-<script src="assets/shared.js?v=261227a"></script>
+<title>케이스</title>
+<link rel="stylesheet" href="assets/style.css?v=261229a">
+<script src="assets/app.js?v=261229a"></script>
+<script src="assets/shared.js?v=261229a"></script>
 <style>
   .nowrap { white-space: nowrap; }
   .scroll { overflow-x: auto; }
@@ -31,6 +31,7 @@
   .form-row { margin-bottom: 14px; }
   .form-row > .lab { font-size: .85rem; color: var(--muted); margin: 0 0 5px; }
   button.chip { padding: 7px 14px; }
+  .tabs { display: grid; gap: 8px; margin-bottom: 12px; }
   .err { color: var(--red); font-size: .88rem; margin: 0 0 10px; }
   @media (max-width: 600px) { .num, th.num { width: 40px; }
     .roles tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); } .roles tr:first-child { display: none; } .roles tr:last-child { border: 0; }
@@ -44,8 +45,8 @@
 <main>
   <div class="page-head">
     <div>
-      <h1>케이스 수 조사</h1>
-      <p>2년차가 수술에 참여한 케이스를 각자 적고, 사람마다 B · P · L · A 수를 모아 봅니다.</p>
+      <h1>케이스</h1>
+      <p>대학원생이 수술에 참여한 케이스를 각자 적고, 사람마다 B · P · L · A 수를 모아 봅니다.</p>
     </div>
     <div class="toolbar no-print"><button onclick="window.print()">인쇄</button></div>
   </div>
@@ -56,11 +57,14 @@
 </main>
 
 <script>
-/* 케이스 수 조사: 2년차(assets/app.js 의 STUDENTS[2])만 자기 케이스를 적는다. 보는 것은 모두 할 수 있다.
+/* 케이스: 대학원생(assets/app.js 의 STUDENTS)만 자기 케이스를 적는다. 보는 것은 모두 할 수 있다.
    관리자는 새로 적지는 않고, 적힌 케이스를 고치거나 지울 수 있다 (누구 케이스인지는 그대로).
    같은 명단이 server/apps-script.gs 의 CASE_WRITERS 에도 있다 (서버에서도 막는다).
    기록 하나: {id, by, at, field, chart, pet, role, proc, editedAt} */
-const WRITERS = STUDENTS[2] || [];
+const ROSTER = rosterStudents(), WRITERS = ROSTER.map((s) => s.name);
+/* 사람별 케이스 수의 탭. 3년차부터는 박사과정으로 본다. 명단에서 빠졌는데 기록이 있는 사람은 '기타'에 모은다 */
+const GROUPS = [["phd", "박사과정"], ["y2", "2년차"], ["y1", "1년차"], ["etc", "기타"]];
+const groupOf = (name) => { const y = ROSTER.find((s) => s.name === name)?.year; return !y ? "etc" : y >= 3 ? "phd" : `y${y}`; };
 const FIELDS = ["OS/NS", "GS/CS"];
 const ROLES = [
   ["B", "Basic", "기본 술기", "피부, 피하, 근막, 봉합 등 직접 시행", "봉합만(1,2년차 포함)"],
@@ -75,7 +79,8 @@ const items = () => Store.get("cases", { items: [] }).items || [];
 const me = () => Shared.user?.name || "";
 const canWrite = () => WRITERS.includes(me());
 const canEdit = (x) => Shared.user?.role === "admin" || (canWrite() && x.by === me());
-let draft = { ...EMPTY }, editing = null, err = "", armed = null, who = null;   // who: 목록에 보일 사람 ("" 이면 전체)
+let draft = { ...EMPTY }, editing = null, err = "", armed = null, who = null;   // who: 목록에 보일 사람 ("" 이면 고른 탭 전체)
+let group = "y2", field = "";   // 고른 탭 / 분야 ("" 이면 OS/NS 와 GS/CS 모두)
 
 function save(change) {
   const st = Store.get("cases", { items: [] });
@@ -111,25 +116,33 @@ function renderForm() {
       ${editing ? `<button data-act="cancel">취소</button>` : ""}</div>`;
 }
 
-/* 표에 나오는 사람: 2년차 전원 + (명단에서 빠졌어도) 기록이 있는 사람 */
-const people = (all) => [...new Set([...WRITERS, ...all.map((x) => x.by)])];
+/* 표에 나오는 사람: 고른 탭의 대학원생 전원 ('기타'는 명단에 없는데 기록이 있는 사람) */
+const people = (all) => [...new Set([...WRITERS, ...all.map((x) => x.by)])].filter((p) => groupOf(p) === group);
+/* 고른 탭과 분야에 드는 기록 */
+const inView = (all) => all.filter((x) => groupOf(x.by) === group && (!field || x.field === field));
+const tab = (act, v, label, on) => `<button type="button" class="chip ${on === v ? "on" : ""}" aria-pressed="${on === v}" data-act="${act}" data-v="${v}">${label}</button>`;
 function renderSummary() {
-  const all = items(), n = (by, role) => all.filter((x) => (!by || x.by === by) && (!role || x.role === role)).length;
+  const all = items(), view = inView(all), n = (by, role) => view.filter((x) => (!by || x.by === by) && (!role || x.role === role)).length;
   const cell = (v, cls = "") => `<td class="num ${v ? "" : "zero"} ${cls}">${v}</td>`;
   const row = (by) => ROLES.map(([k]) => cell(n(by, k))).join("") + cell(n(by), "total");
   document.getElementById("summary").innerHTML = `<h2>사람별 케이스 수</h2>
+    <div class="tabs no-print">
+      <div class="chips">${GROUPS.filter(([g]) => g !== "etc" || all.some((x) => groupOf(x.by) === g)).map(([g, t]) => tab("group", g, t, group)).join("")}</div>
+      <div class="chips">${["", ...FIELDS].map((f) => tab("field", f, f || "전체", field)).join("")}</div>
+    </div>
+    <p class="print-only">${GROUPS.find(([g]) => g === group)[1]} · ${field || "OS/NS + GS/CS 전체"}</p>
     <div class="scroll"><table>
       <tr><th>이름</th>${ROLES.map(([k]) => `<th class="num">${k}</th>`).join("")}<th class="num total">합계</th></tr>
       ${people(all).map((p) => `<tr class="clickable ${who === p ? "selected" : ""}" data-act="who" data-v="${esc(p)}"><td class="nowrap"><b>${esc(p)}</b></td>${row(p)}</tr>`).join("")}
-      <tr class="sum"><td>전체</td>${row("")}</tr>
+      <tr class="sum"><td>합계</td>${row("")}</tr>
     </table></div>
     <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 그 사람의 케이스만 보입니다.</p>`;
 }
 
 function renderList() {
-  const all = items(), mine = all.filter((x) => !who || x.by === who).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
+  const all = items(), mine = inView(all).filter((x) => !who || x.by === who).sort((a, b) => (b.at || "").localeCompare(a.at || ""));
   const own = mine.some(canEdit);
-  document.getElementById("list").innerHTML = `<div class="row-between"><h2 style="margin:0">케이스 목록 <span class="muted">(${mine.length}건)</span></h2>
+  document.getElementById("list").innerHTML = `<div class="row-between"><h2 style="margin:0">케이스 목록 <span class="muted">(${esc(who || GROUPS.find(([g]) => g === group)[1])}${field ? ` · ${field}` : ""} · ${mine.length}건)</span></h2>
       <label class="muted no-print">이름 <select id="whoSel"><option value="">전체</option>${people(all).map((p) => `<option ${p === who ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label></div>
     ${mine.length ? `<div class="scroll" style="margin-top:10px"><table class="cases">
       <tr class="head">${who ? "" : "<th>이름</th>"}<th>OS/NS · GS/CS</th><th>차번</th><th>환자명</th><th>구분</th><th>Procedure</th>${own ? `<th class="no-print"></th>` : ""}</tr>
@@ -137,10 +150,13 @@ function renderList() {
         <td><span class="role ${esc(x.role)}">${esc(x.role)}</span></td><td class="${x.proc ? "" : "none"}">${esc(x.proc) || `<span class="muted">-</span>`}</td>
         ${own ? `<td class="nowrap no-print act" style="text-align:right">${canEdit(x) ? `<button class="small" data-act="edit" data-id="${esc(x.id)}">수정</button>
           <button class="small danger" data-act="del" data-id="${esc(x.id)}">${armed === x.id ? "정말 삭제" : "삭제"}</button>` : ""}</td>` : ""}</tr>`).join("")}
-    </table></div>` : `<p class="empty">아직 적은 케이스가 없습니다.</p>`}`;
+    </table></div>` : `<p class="empty">${field ? `${field} 케이스가 없습니다.` : "아직 적은 케이스가 없습니다."}</p>`}`;
 }
 function render() {
-  if (who === null && Shared.user) who = canWrite() ? me() : "";   // 2년차는 자기 목록부터 보인다
+  if (who === null && Shared.user) {   // 대학원생은 자기 탭과 자기 목록부터 보인다
+    who = canWrite() ? me() : "";
+    if (who) group = groupOf(who);
+  }
   renderSummary(); renderList();
 }
 
@@ -156,7 +172,7 @@ function add() {
   if (!needProc(d.role)) d.proc = "";
   const id = editing, now = new Date().toISOString();
   draft = { ...EMPTY }; editing = null; err = "";
-  if (!id) who = me();
+  if (!id) { who = me(); group = groupOf(who); if (field !== d.field) field = ""; }   // 방금 적은 것이 보이게 한다
   save((l) => id ? l.map((x) => (x.id === id && canEdit(x) ? { ...x, ...d, editedAt: now } : x)) : [...l, { id: uid(), by: me(), at: now, ...d }]);
   renderForm();
 }
@@ -164,6 +180,8 @@ bindActions({
   pick(d) { draft[d.k] = d.v; err = ""; renderForm(); if (d.k === "role" && needProc(d.v)) document.getElementById("c_proc").focus(); },
   add,
   cancel() { draft = { ...EMPTY }; editing = null; err = ""; renderForm(); renderList(); },
+  group(d) { if (group !== d.v) { group = d.v; who = ""; } render(); },
+  field(d) { field = d.v; render(); },
   who(d) { who = who === d.v ? "" : d.v; render(); },
   edit(d) {
     const x = items().find((i) => i.id === d.id);
