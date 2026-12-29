@@ -18,38 +18,33 @@
   .nowrap { white-space: nowrap; }
   .sum { table-layout: fixed; }
   .sum th.p, .sum td.p { text-align: center; }
-  .sum th:first-child { width: 26%; }
+  .sum th:first-child { width: 28%; }
   .mark { display: inline-block; min-width: 28px; text-align: center; font-weight: 700; font-size: .85rem; padding: 2px 8px; border-radius: 6px; }
   .mark.P { background: var(--teal-soft); color: #1b6b61; }
   .mark.F { background: #fbe9e5; color: #a33d28; }
   .none { color: #b4bcc5; }
-  .form th.p, .form td.p { text-align: center; width: 104px; }
+  .form th.p, .form td.p { text-align: center; width: 116px; }
   .form th.item { width: 104px; }
   .form tr.total td { background: #fafbfc; border-top: 2px solid var(--line); }
-  .form td.mine { background: #f4f8fb; }
-  .form th.mine { color: var(--navy); background: #e9f1f7; }
   .pf { display: inline-flex; gap: 4px; }
-  .pf button { padding: 6px 0; width: 40px; font-weight: 700; }
+  .pf button { padding: 6px 0; width: 42px; font-weight: 700; }
   .total .pf button { font-size: .8rem; }
   .pf button.on.P { background: var(--teal); border-color: var(--teal); color: #fff; }
   .pf button.on.F { background: var(--red); border-color: var(--red); color: #fff; }
   .cmts { margin: 0; } .cmts > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 10px 8px; border-bottom: 1px solid var(--line); }
   .cmts dt { font-weight: 600; } .cmts dd { margin: 0; min-height: 1.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .cmts .mine { background: #f4f8fb; } .cmts textarea { display: block; }
-  .err { color: var(--red); font-size: .88rem; margin: 10px 0 0; }
+  .cmts textarea { display: block; }
   @media (max-width: 640px) {
     .sum th, .sum td { padding: 8px 3px; } .sum .yr { display: block; }
     .form tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
     .form tr.head { display: none; }
     .form td { border: 0; padding: 0; } .form tr.total td { background: none; border: 0; }
-    .form td.item, .form td.what, .form td.mine { grid-column: 1 / -1; }
-    .form.view tr { grid-template-columns: repeat(4, 1fr); }
-    .form td.p { width: auto; padding: 4px 0; } .form td.p::before { content: attr(data-prof); display: block; font-size: .75rem; color: var(--muted); }
-    .form td.mine { order: 1; padding: 8px !important; border-radius: 8px; background: #f4f8fb !important; } .form td.other { order: 2; }
+    .form td.item, .form td.what { grid-column: 1 / -1; }
+    .form td.p { width: auto; padding: 4px 0; } .form td.p::before { content: attr(data-sem); display: block; font-size: .75rem; color: var(--muted); margin-bottom: 2px; }
     .cmts > div { grid-template-columns: 1fr; gap: 4px; }
-    .pf { display: flex; } .pf button { flex: 1; padding: 10px 0; }
+    .pf { display: flex; } .pf button { flex: 1; width: auto; padding: 10px 0; }
   }
-  @media print { .pf { display: none; } .form td.mine { background: none; } }
+  @media print { .pf { display: none; } }
 </style>
 </head>
 <body>
@@ -57,7 +52,7 @@
   <div class="page-head">
     <div>
       <h1>석사평가표</h1>
-      <p>석사과정 학생을 학기마다 교수님 네 분이 P 또는 F로 평가합니다.</p>
+      <p>석사과정 학생의 세 학기 평가(P 또는 F)를 한 표에서 봅니다.</p>
     </div>
     <div class="toolbar no-print"><button onclick="window.print()">인쇄</button></div>
   </div>
@@ -66,9 +61,11 @@
 </main>
 
 <script>
-/* 석사평가표: 교수님(assets/app.js 의 PROFESSORS)만 자기 칸을 적고, 보는 것은 로그인한 사람 모두 할 수 있다.
+/* 석사평가표: 학생 한 명의 세 학기를 한 표에 놓고, 칸마다 P/F 하나를 교수님들이 함께 적는다.
+   교수님(assets/app.js 의 PROFESSORS)이면 누구나 적고 고칠 수 있고, 보는 것은 로그인한 사람 모두 할 수 있다.
    같은 명단이 server/apps-script.gs 의 EVAL_PROFS 에도 있다 (서버에서도 막는다. 관리자도 대신 적지 못한다).
-   기록 하나 = 학기 하나 · 학생 한 명 · 교수님 한 분: {id: "학기_학생_교수님", sem, student, by, marks: {항목: "P"|"F"}, total, comment, at, editedAt} (comment 는 쓰지 않아도 된다) */
+   기록 하나 = 칸 하나: {id: "학기_학생_항목", sem, student, item, v, by, at}. 항목은 ITEMS 의 이름과 total(총합), comment(코멘트).
+   칸마다 따로 두어서 두 분이 같은 학생을 함께 적어도 서로 덮어쓰지 않는다. by 는 마지막으로 적은 교수님 */
 /* 학기를 늘릴 때는 여기에 더한다 */
 const SEMS = ["2026-2", "2027-1", "2027-2"];
 const ITEMS = [
@@ -79,134 +76,101 @@ const ITEMS = [
   ["research", "연구 주도성", "연차에 맞는 연구 질문을 제안하고 약속한 기한에 결과나 대안을 공유한다."],
 ];
 const semLabel = (s) => `${s}학기`;
-/* 오늘이 속한 학기 (3~8월 1학기, 9~2월 2학기). 목록에 없으면 가까운 쪽 */
-function nowSem() {
-  const d = new Date(), m = d.getMonth() + 1, y = d.getFullYear() - (m < 3 ? 1 : 0);
-  const s = `${y}-${m >= 3 && m < 9 ? 1 : 2}`;
-  return SEMS.includes(s) ? s : s < SEMS[0] ? SEMS[0] : SEMS[SEMS.length - 1];
-}
 
-/* 지운 평가는 기록을 없애지 않고 내용만 비워 둔다(총합 없음). 기록 이름이 늘 같아서, 없앴다가 바로 다시 쓰면
-   동기화가 뒤늦게 받은 '지움' 때문에 새 평가까지 사라진다 */
-const items = () => (Store.get("evals", { items: [] }).items || []).filter((x) => x.total);
+const cells = () => (Store.get("evals", { items: [] }).items || []).filter((x) => x.item);
 const me = () => Shared.user?.name || "";
 const isProf = () => PROFESSORS.includes(me());
-const keyOf = (s, st, by) => `${s}_${st}_${by}`;
-const saved = (st, by) => items().find((x) => x.id === keyOf(sem, st, by));
+const keyOf = (sem, st, item) => `${sem}_${st}_${item}`;
 const MASTERS = rosterStudents().filter((s) => s.degree === "석사");
-/* 이 학기에 나오는 사람: 석사과정 전원 + (명단에서 빠졌어도) 이 학기 평가가 있는 사람 */
-const people = () => [...MASTERS, ...[...new Set(items().filter((x) => x.sem === sem).map((x) => x.student))]
+/* 석사과정 전원 + (명단에서 빠졌어도) 평가가 있는 사람 */
+const people = (all) => [...MASTERS, ...[...new Set(all.filter((x) => x.v).map((x) => x.student))]
   .filter((n) => !MASTERS.some((m) => m.name === n)).map((name) => ({ name, year: null }))];
-
-let sem = nowSem(), who = null, err = "", armed = false;
-const drafts = {};   // 아직 저장하지 않은 내 평가 (학생을 바꿔도 남는다)
-const myKey = () => keyOf(sem, who, me());
-const mine = () => drafts[myKey()] || saved(who, me()) || { marks: {}, total: "", comment: "" };
-const startDraft = () => { const c = mine(); return (drafts[myKey()] ||= { marks: { ...c.marks }, total: c.total || "", comment: c.comment || "" }); };
+let who = null;
 
 const word = (v) => (v === "P" ? "Pass" : "Fail");
 const mark = (v, full) => (v ? `<span class="mark ${v === "P" ? "P" : "F"}">${full ? word(v) : v === "P" ? "P" : "F"}</span>` : `<span class="none">-</span>`);
 
-function renderSummary() {
-  const ps = people();
-  document.getElementById("summary").innerHTML = `<div class="chips no-print" style="margin-bottom:12px">
-      ${SEMS.map((s) => `<button type="button" class="chip ${s === sem ? "on" : ""}" aria-pressed="${s === sem}" data-act="sem" data-v="${s}">${semLabel(s)}</button>`).join("")}</div>
-    <h2>${semLabel(sem)} 총합 <span class="muted">(석사과정 ${ps.length}명)</span></h2>
+function renderSummary(all) {
+  const ps = people(all);
+  document.getElementById("summary").innerHTML = `<h2>학기별 총합 <span class="muted">(석사과정 ${ps.length}명)</span></h2>
     <table class="sum">
-      <tr><th>이름</th>${PROFESSORS.map((p) => `<th class="p">${p}</th>`).join("")}</tr>
+      <tr><th>이름</th>${SEMS.map((s) => `<th class="p">${semLabel(s)}</th>`).join("")}</tr>
       ${ps.map((s) => `<tr class="clickable ${who === s.name ? "selected" : ""}" data-act="who" data-v="${esc(s.name)}">
         <td><b>${esc(s.name)}</b> ${s.year ? `<span class="muted yr">${s.year}년차</span>` : ""}</td>
-        ${PROFESSORS.map((p) => `<td class="p">${p === me() && drafts[keyOf(sem, s.name, p)] ? `<span class="badge warn">저장 전</span>` : mark(saved(s.name, p)?.total, true)}</td>`).join("")}</tr>`).join("")}
+        ${SEMS.map((sem) => `<td class="p">${mark(all.find((x) => x.id === keyOf(sem, s.name, "total"))?.v, true)}</td>`).join("")}</tr>`).join("")}
     </table>
-    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 평가표가 열립니다.${isProf() ? " 항목마다 P 또는 F를 누르고 저장해 주세요." : " 평가는 교수님만 적을 수 있습니다."}</p>`;
+    <p class="muted no-print" style="margin-bottom:0">이름을 누르면 아래에 세 학기 평가표가 열립니다.${isProf() ? "" : " 평가는 교수님만 적을 수 있습니다."}</p>`;
 }
 
-function renderSheet() {
+function renderSheet(all) {
   const box = document.getElementById("sheet");
   if (!who) { box.innerHTML = ""; return; }
-  const prof = isProf(), my = mine();
-  const cell = (p, k) => {
-    const isMine = prof && p === me(), get = (r) => (k === "total" ? r?.total : r?.marks?.[k]) || "";
-    if (!isMine) return `<td class="p other" data-prof="${p}">${mark(get(saved(who, p)), k === "total")}</td>`;
-    const v = get(my);
-    return `<td class="p mine" data-prof="${p} (나)"><span class="pf">${["P", "F"].map((x) => `<button type="button" class="${x} ${v === x ? "on" : ""}" aria-pressed="${v === x}" data-act="mark" data-k="${k}" data-v="${x}">${k === "total" ? word(x) : x}</button>`).join("")}</span><span class="print-only">${mark(v, k === "total")}</span></td>`;
+  const prof = isProf(), get = (sem, k) => all.find((x) => x.id === keyOf(sem, who, k));
+  const cell = (sem, k) => {
+    const c = get(sem, k), v = c?.v || "", full = k === "total";
+    const last = v ? ` title="${esc(c.by)} · ${new Date(c.at).toLocaleDateString("ko-KR")}"` : "";
+    return `<td class="p" data-sem="${semLabel(sem)}"${last}>${prof ? `<span class="pf">${["P", "F"].map((x) => `<button type="button" class="${x} ${v === x ? "on" : ""}" aria-pressed="${v === x}" aria-label="${semLabel(sem)} ${word(x)}" data-act="mark" data-sem="${sem}" data-k="${k}" data-v="${x}">${full ? word(x) : x}</button>`).join("")}</span><span class="print-only">${mark(v, full)}</span>` : mark(v, full)}</td>`;
   };
-  const row = (k, name, what) => `<tr class="${k === "total" ? "total" : ""}"><td class="item nowrap"><b>${name}</b></td><td class="what">${what}</td>${PROFESSORS.map((p) => cell(p, k)).join("")}</tr>`;
+  const row = (k, name, what) => `<tr class="${k === "total" ? "total" : ""}"><td class="item nowrap"><b>${name}</b></td><td class="what">${what}</td>${SEMS.map((s) => cell(s, k)).join("")}</tr>`;
   box.innerHTML = `<div class="card">
-    <h2>${esc(who)} <span class="muted">· ${semLabel(sem)} 석사 수련 평가</span></h2>
-    <table class="form ${prof ? "" : "view"}">
-      <tr class="head"><th class="item">항목</th><th>P에 해당하는 행동 예시</th>${PROFESSORS.map((p) => `<th class="p ${prof && p === me() ? "mine" : ""}">${p}</th>`).join("")}</tr>
+    <h2>${esc(who)} <span class="muted">· 석사 수련 평가</span></h2>
+    ${prof ? `<p class="muted no-print" style="margin-top:0">P 또는 F를 누르면 바로 저장됩니다. 다른 쪽을 누르면 바뀌고, 같은 것을 다시 누르면 지워집니다. 코멘트도 쓰면 저장됩니다.</p>` : ""}
+    <table class="form">
+      <tr class="head"><th class="item">항목</th><th>P에 해당하는 행동 예시</th>${SEMS.map((s) => `<th class="p">${semLabel(s)}</th>`).join("")}</tr>
       ${ITEMS.map(([k, name, what]) => row(k, name, what)).join("")}
       ${row("total", "총합", "Pass 또는 Fail")}
     </table>
     <h3 style="margin:20px 0 4px">코멘트</h3>
-    <dl class="cmts">${PROFESSORS.map((p) => prof && p === me()
-      ? `<div class="mine"><dt>${p}</dt><dd><textarea class="no-print" id="cmt" aria-label="내 코멘트" placeholder="쓰지 않으셔도 됩니다">${esc(my.comment)}</textarea><span class="print-only">${esc(my.comment)}</span></dd></div>`
-      : `<div><dt>${p}</dt><dd>${esc(saved(who, p)?.comment)}</dd></div>`).join("")}</dl>
-    <div id="bar"></div>
+    <dl class="cmts">${SEMS.map((s) => {
+      const t = esc(get(s, "comment")?.v);
+      return `<div><dt>${semLabel(s)}</dt><dd>${prof ? `<textarea class="no-print" id="cmt-${s}" data-cmt="${s}" aria-label="${semLabel(s)} 코멘트" placeholder="쓰지 않으셔도 됩니다">${t}</textarea><span class="print-only">${t}</span>` : t}</dd></div>`;
+    }).join("")}</dl>
   </div>`;
-  renderBar();
-}
-/* 저장 단추 줄. 코멘트를 쓰는 동안에는 이 줄만 다시 그린다 (한글 입력이 끊기지 않도록) */
-function renderBar() {
-  const prof = isProf(), had = prof && saved(who, me()), dirty = !!drafts[myKey()], bar = document.getElementById("bar");
-  if (bar) bar.innerHTML = `${prof ? `${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
-      <div class="toolbar no-print" style="margin-top:14px"><button class="primary" data-act="save" ${dirty ? "" : "disabled"}>${had ? "고친 평가 저장" : "평가 저장"}</button>
-        ${dirty ? `<button data-act="cancel">취소</button><span class="muted">아직 저장하지 않았습니다. 저장하면 모두에게 보입니다.</span>`
-          : had ? `<button class="danger" data-act="del">${armed ? "정말 지우기" : "내 평가 지우기"}</button><span class="muted">저장됨 · ${new Date(had.editedAt || had.at).toLocaleDateString("ko-KR")}</span>` : ""}</div>` : ""}`;
 }
 function render() {
   if (who === null && Shared.user) who = MASTERS.some((s) => s.name === me()) ? me() : "";   // 석사과정 학생은 자기 평가표부터 보인다
-  renderSummary(); renderSheet();
+  const all = cells();
+  renderSummary(all); renderSheet(all);
 }
-function put(change) {
-  const st = Store.get("evals", { items: [] });
-  st.items = change(st.items || []);
+/* 칸 하나를 적는다. 지울 때도 기록을 없애지 않고 비워 둔다: 기록 이름이 늘 같아서, 없앴다가 바로 다시 쓰면
+   동기화가 뒤늦게 받은 '지움' 때문에 새로 쓴 것까지 사라진다 */
+function put(sem, student, item, v) {
+  const st = Store.get("evals", { items: [] }), id = keyOf(sem, student, item);
+  const rec = { id, sem, student, item, v, by: me(), at: new Date().toISOString() };
+  st.items = [...(st.items || []).filter((x) => x.id !== id), rec];
   Store.set("evals", st);
 }
 
 bindActions({
-  sem(d) { sem = d.v; err = ""; armed = false; render(); },
   who(d) {
-    who = who === d.v ? "" : d.v; err = ""; armed = false; render();
+    saveComment();
+    who = who === d.v ? "" : d.v; render();
     if (who) document.getElementById("sheet").scrollIntoView({ behavior: "smooth", block: "start" });
   },
   mark(d) {
     if (!isProf() || !who) return;
-    const n = startDraft();
-    if (d.k === "total") n.total = n.total === d.v ? "" : d.v;
-    else if (n.marks[d.k] === d.v) delete n.marks[d.k];
-    else n.marks[d.k] = d.v;
-    err = ""; armed = false;
+    saveComment();
+    const cur = cells().find((x) => x.id === keyOf(d.sem, who, d.k))?.v;
+    put(d.sem, who, d.k, cur === d.v ? "" : d.v);
     keepFocus(render);
   },
-  save() {
-    const n = drafts[myKey()];
-    if (!isProf() || !n) return;
-    const miss = [...ITEMS.filter(([k]) => !n.marks[k]).map(([, t]) => t), ...(n.total ? [] : ["총합"])];
-    if (miss.length) { err = `아직 고르지 않았습니다: ${miss.join(", ")}`; renderBar(); return; }
-    const id = myKey(), old = saved(who, me()), now = new Date().toISOString();
-    const rec = { id, sem, student: who, by: me(), marks: n.marks, total: n.total, comment: n.comment.trim(), at: old?.at || now, ...(old ? { editedAt: now } : {}) };
-    delete drafts[id]; err = "";
-    put((l) => [...l.filter((x) => x.id !== id), rec]);
-    render();
-  },
-  cancel() { delete drafts[myKey()]; err = ""; render(); },
-  del() {
-    if (!isProf()) return;
-    if (!armed) { armed = true; renderBar(); setTimeout(() => { if (armed) { armed = false; renderBar(); } }, 4000); return; }
-    armed = false;
-    const id = myKey(), blank = { id, sem, student: who, by: me(), marks: {}, total: "", comment: "", editedAt: new Date().toISOString() };
-    put((l) => l.map((x) => (x.id === id ? blank : x)));
-    render();
-  },
 });
+/* 코멘트: 쓰다가 잠깐 멈추거나, 칸을 떠나거나, 창을 닫으면 저장한다. 쓰는 동안에는 화면을 다시 그리지 않는다 (한글 입력이 끊기지 않도록) */
+let typing = null, timer = null;   // 아직 저장하지 않은 코멘트: { sem, student, v }
+function saveComment() {
+  clearTimeout(timer);
+  if (!typing || !isProf()) return;
+  const t = typing; typing = null;
+  put(t.sem, t.student, "comment", t.v.trim());
+}
 document.addEventListener("input", (e) => {
-  if (e.target.id !== "cmt" || !isProf() || !who) return;
-  startDraft().comment = e.target.value; err = ""; armed = false;
-  renderBar(); renderSummary();
+  if (!e.target.dataset.cmt) return;
+  typing = { sem: e.target.dataset.cmt, student: who, v: e.target.value };
+  clearTimeout(timer); timer = setTimeout(saveComment, 1000);
 });
-addEventListener("beforeunload", (e) => { if (Object.keys(drafts).length) e.preventDefault(); });
+document.addEventListener("focusout", (e) => { if (e.target.dataset?.cmt) saveComment(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveComment(); });
+addEventListener("pagehide", saveComment);
 addEventListener("storage", (e) => { if (e.key === "lab:evals") scheduleRender(() => keepFocus(render)); });
 document.addEventListener("DOMContentLoaded", render);
 </script>

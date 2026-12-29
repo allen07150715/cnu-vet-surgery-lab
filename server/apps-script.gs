@@ -252,16 +252,20 @@ function caseAllowed_(me, it, cur) {
   if (cur && !cur.del && byOf(cur.v) !== me.name) return false;
   return it.del ? true : byOf(it.v) === me.name;
 }
-// 석사평가표: 교수님만 자기 이름의 칸을 쓰고 고치고 지울 수 있다 (관리자도 대신 적지 못한다). 보는 것은 회원 모두 할 수 있다
-// 기록 이름이 "학기_학생_교수님" 이라서, 끝의 이름이 내 이름인 것만 받는다 (이름은 assets/app.js 의 PROFESSORS 와 같게)
+// 석사평가표: 교수님이면 누구나 모든 칸을 적고 고칠 수 있다 (관리자도 대신 적지 못한다). 보는 것은 회원 모두 할 수 있다
+// 기록 이름은 "학기_학생_항목". 지울 때는 값을 비워 쓴다 (이름은 assets/app.js 의 PROFESSORS 와, 항목은 evaluation.html 의 ITEMS 와 같게)
 const EVAL_PROFS = ["정성목", "김대현", "이해범", "정재민"];
+const EVAL_KEYS = ["safety", "clinic", "surgery", "duty", "research", "total", "comment"];
 function evalAllowed_(me, it) {
   if (it.k.indexOf("evals/") !== 0) return true;
-  if (EVAL_PROFS.indexOf(me.name) < 0) return false;
+  if (it.del || EVAL_PROFS.indexOf(me.name) < 0) return false;
   const p = it.k.split("/"), id = p.length === 3 && p[1] === "items" ? p[2].split("_") : [];
-  if (id.length !== 3 || id[2] !== me.name) return false;
-  if (it.del) return true;
-  try { const v = JSON.parse(it.v); return v.id === p[2] && v.sem === id[0] && v.student === id[1] && v.by === me.name; } catch (e) { return false; }
+  if (id.length !== 3 || EVAL_KEYS.indexOf(id[2]) < 0) return false;
+  try {
+    const v = JSON.parse(it.v);
+    return v.id === p[2] && v.sem === id[0] && v.student === id[1] && v.item === id[2] && v.by === me.name &&
+      (id[2] === "comment" ? typeof v.v === "string" : ["P", "F", ""].indexOf(v.v) >= 0);
+  } catch (e) { return false; }
 }
 function readRow_(sh, row) {
   const r = sh.getRange(row, 1, 1, Math.max(4, sh.getLastColumn())).getValues()[0];
