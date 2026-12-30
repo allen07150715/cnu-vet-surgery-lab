@@ -33,6 +33,7 @@
   .role.P { background: var(--amber-soft); color: #8a5a10; }
   .role.L { background: var(--navy); color: #fff; }
   .role.A { background: var(--teal-soft); color: #1b6b61; }
+  .rule { margin: 0 0 12px; padding: 10px 14px 10px 32px; background: #f4f8fb; border-radius: 8px; } .rule li + li { margin-top: 5px; }
   .form-row { margin-bottom: 14px; }
   .form-row > .lab { font-size: .85rem; color: var(--muted); margin: 0 0 5px; }
   button.chip { padding: 7px 14px; }
@@ -110,8 +111,14 @@ function save(change) {
   render();
 }
 
+const tag = (k) => `<span class="role ${k}">${k}</span>`;
 function renderRoles() {
   document.getElementById("roles").innerHTML = `<h2>B · P · L · A 구분</h2>
+    <ul class="rule">
+      <li><b>수술 케이스 1건에는 B · P · L · A 중 하나만</b> 적습니다.</li>
+      <li>B와 A가 겹치면 ${tag("B")}로 적습니다.</li>
+      <li>P와 L이 겹치면 ${tag("L")}로 적습니다.</li>
+    </ul>
     <div class="scroll"><table class="roles">
       <tr><th>구분</th><th>의미</th><th>내용</th><th>해당하는 경우</th></tr>
       ${ROLES.map(([k, en, ko, what, when]) => `<tr><td class="nowrap"><span class="role ${k}">${k}</span> ${en}</td><td><b>${ko}</b></td><td>${what}</td><td>${when}</td></tr>`).join("")}
